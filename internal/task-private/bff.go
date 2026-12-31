@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	tasks "dashu-task/internal/task-coordinator"
+	tasks "github.com/dashu-ai-lab/dashu-task/internal/task-coordinator"
 )
 
 // AuthorityHTTPS 每个目标有独立的 HTTPS origin 和信任根，禁止意外共享外部代理。

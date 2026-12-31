@@ -1,0 +1,60 @@
+# 开工前存量手写 Go 文件清单（04 规范 §5、设计 D13、TKHA-04）
+# 基线：53 个 Go 文件／15367 行／3 个包；本变更新增或修改的 .go 文件不在清单内，
+# 一律进入 scripts/check_go_quality.py 的静态门禁检查范围。
+# 若后续把某新增文件移出开发线范围，须在此登记并同步 tasks.md 与证据文件。
+# 存量文件的定点适配（如 model.go 的码表登记、http.go 的取码映射）仍列在基线内：
+# 按 D13 不为凑注释比例或行宽一次性改写历史存量，新增／修改的行按 04 §5 书写，
+# 整体文件的历史格式由既有基线承接，静态门禁只覆盖基线之外的新增手写 Go 文件。
+internal/task-authorization/admission.go
+internal/task-authorization/admission_test.go
+internal/task-coordinator/authorization_adapter.go
+internal/task-coordinator/background_dispatch.go
+internal/task-coordinator/background_dispatch_test.go
+internal/task-coordinator/background_model_authorization.go
+internal/task-coordinator/background_model_authorization_test.go
+internal/task-coordinator/budget_https.go
+internal/task-coordinator/budget_https_test.go
+internal/task-coordinator/claims.go
+internal/task-coordinator/claims_http.go
+internal/task-coordinator/claims_test.go
+internal/task-coordinator/events.go
+internal/task-coordinator/execution_bounds_https.go
+internal/task-coordinator/execution_bounds_https_test.go
+internal/task-coordinator/execution_bounds_profile.go
+internal/task-coordinator/execution_bounds_wire_test.go
+internal/task-coordinator/http.go
+internal/task-coordinator/identity_bff.go
+internal/task-coordinator/identity_verifier_test.go
+internal/task-coordinator/list.go
+internal/task-coordinator/list_authority.go
+internal/task-coordinator/material_authority.go
+internal/task-coordinator/metering_wire_test.go
+internal/task-coordinator/model.go
+internal/task-coordinator/policy.go
+internal/task-coordinator/policy_test.go
+internal/task-coordinator/pricing.go
+internal/task-coordinator/pricing_test.go
+internal/task-coordinator/resolver.go
+internal/task-coordinator/resolver_test.go
+internal/task-coordinator/results.go
+internal/task-coordinator/results_http.go
+internal/task-coordinator/results_test.go
+internal/task-coordinator/results_upgrade_test.go
+internal/task-coordinator/service.go
+internal/task-coordinator/service_test.go
+internal/task-coordinator/tariff.go
+internal/task-coordinator/tariff_https.go
+internal/task-coordinator/tariff_https_test.go
+internal/task-coordinator/tariff_test.go
+internal/task-coordinator/worker.go
+internal/task-coordinator/worker_http.go
+internal/task-coordinator/worker_results.go
+internal/task-coordinator/worker_test.go
+internal/task-coordinator/workflow_debug.go
+internal/task-coordinator/workflow_debug_admission.go
+internal/task-coordinator/workflow_debug_store.go
+internal/task-coordinator/workflow_debug_test.go
+internal/task-coordinator/workflow_dispatch_record.go
+internal/task-coordinator/workflow_dispatch_record_test.go
+internal/task-private/bff.go
+internal/task-private/bff_test.go

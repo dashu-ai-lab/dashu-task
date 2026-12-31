@@ -513,16 +513,15 @@ func (s *WorkerService) take(ctx context.Context, t *sql.Tx, w WorkerPrincipal, 
 		if e != nil {
 			return Claim{}, false, authorityError(e)
 		}
-		switch decision.State {
-		case "WAIT":
-			if decision.Reference != "" {
-				return Claim{}, false, PolicyDown
-			}
+		// 恢复裁决三态与确切证据引用由集中判定核对，未知状态失败关闭。
+		verdict, e := recoveryVerdict(decision)
+		if e != nil {
+			return Claim{}, false, e
+		}
+		switch verdict {
+		case VerdictWait:
 			return Claim{}, false, nil
-		case "UNKNOWN":
-			if !id(decision.Reference) {
-				return Claim{}, false, PolicyDown
-			}
+		case VerdictUnknown:
 			now, e = clock(ctx, t)
 			if e != nil {
 				return Claim{}, false, e
@@ -538,10 +537,7 @@ func (s *WorkerService) take(ctx context.Context, t *sql.Tx, w WorkerPrincipal, 
 				return Claim{}, false, Internal
 			}
 			return Claim{}, false, nil
-		case "SAFE":
-			if !id(decision.Reference) {
-				return Claim{}, false, PolicyDown
-			}
+		case VerdictSafe:
 			proof = decision.Reference
 			epoch = old.Epoch + 1
 		default:

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	auth "dashu-task/internal/task-authorization"
+	auth "github.com/dashu-ai-lab/dashu-task/internal/task-authorization"
 )
 
 // DebugDependency 是 Definition 调试投影的确切资源动作，不含 DSL、运行凭据或地址。

@@ -272,10 +272,10 @@ func (s *Service) checkContinuation(ctx context.Context, p Principal, in Input, 
 	if !id(c.Parent) || len(c.Artifacts) == 0 || len(c.Artifacts) > 100 {
 		return Invalid
 	}
-	if err := s.authorize(ctx, p, "task.continue", c.Parent); err != nil {
+	if err := s.authorize(ctx, p, actionTaskContinue, c.Parent); err != nil {
 		return err
 	}
-	if err := s.authorize(ctx, p, "task.read", c.Parent); err != nil {
+	if err := s.authorize(ctx, p, actionTaskRead, c.Parent); err != nil {
 		return err
 	}
 	if tx == nil {
@@ -406,7 +406,7 @@ func (s *Service) accept(ctx context.Context, p Principal, key string, sub Submi
 		if !s.continuationPilot || !id(cont.Parent) {
 			return Accepted{}, Invalid
 		}
-		action = "task.continue"
+		action = actionTaskContinue
 		key = digest([]string{action, cont.Parent, key})
 		d = digest([]any{sub, cont})
 	}
@@ -424,13 +424,13 @@ func (s *Service) accept(ctx context.Context, p Principal, key string, sub Submi
 	var old string
 	var receipt Accepted
 	// 普通受理重放返回首次排队回执，不随任务当前状态变化。
-	receipt.Status = "QUEUED"
+	receipt.Status = statusQueued
 	e = t.QueryRowContext(ctx, `SELECT c.request_digest,o.id,o.task_id FROM task_runtime.commands c JOIN task_runtime.operations o ON (o.tenant,o.environment,o.employee,o.id)=(c.tenant,c.environment,c.employee,c.operation_id) WHERE c.tenant=$1 AND c.environment=$2 AND c.employee=$3 AND c.command_key=$4`, p.Tenant, p.Environment, p.Employee, key).Scan(&old, &receipt.Operation, &receipt.Task)
 	if e == nil {
-		if e = s.authorize(ctx, p, "task.read", receipt.Task); e != nil {
+		if e = s.authorize(ctx, p, actionTaskRead, receipt.Task); e != nil {
 			return Accepted{}, e
 		}
-		if e = s.authorize(ctx, p, "task.operation.read", receipt.Operation); e != nil {
+		if e = s.authorize(ctx, p, actionOperationRead, receipt.Operation); e != nil {
 			return Accepted{}, e
 		}
 		if old != d {
@@ -603,7 +603,8 @@ func (s *Service) GetOperation(ctx context.Context, p Principal, op string) (Ope
 	if !id(op) {
 		return Operation{}, Invalid
 	}
-	if e := s.authorize(ctx, p, "task.operation.read", op); e != nil {
+	// getTaskOperation 用独立读权先验后读，不凭地址、提交凭据或原键授读。
+	if e := s.authorize(ctx, p, actionOperationRead, op); e != nil {
 		return Operation{}, e
 	}
 	t, e := s.begin(ctx, p)
@@ -616,7 +617,7 @@ func (s *Service) GetOperation(ctx context.Context, p Principal, op string) (Ope
 	if e != nil {
 		return Operation{}, readError(e)
 	}
-	if e = s.authorize(ctx, p, "task.read", o.Task); e != nil {
+	if e = s.authorize(ctx, p, actionTaskRead, o.Task); e != nil {
 		return Operation{}, e
 	}
 	return o, nil

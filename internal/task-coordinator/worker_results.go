@@ -173,8 +173,9 @@ func (s *WorkerService) RecordEvent(ctx context.Context, w WorkerPrincipal, key,
 	if e = t.QueryRowContext(ctx, `SELECT COALESCE(max(claim_sequence),0) FROM task_runtime.events WHERE tenant=$1 AND environment=$2 AND employee=$3 AND claim_id=$4`, p.Tenant, p.Environment, p.Employee, claim).Scan(&previous); e != nil {
 		return Task{}, Internal
 	}
-	if event.Sequence != previous+1 || (previous == 0 && event.Type != "STARTED") || (previous > 0 && event.Type == "STARTED") {
-		return Task{}, Conflict
+	// Worker 与本机领取共用同一领取内编号空间判定，不跨领取复用序号。
+	if e = claimEventSequence(previous, event.Sequence, event.Type); e != nil {
+		return Task{}, e
 	}
 	seq, e := updateState(ctx, t, p, v, "RUNNING", "EXECUTING", "RUNNING", nil, nil, now)
 	if e != nil {
@@ -244,6 +245,19 @@ func (s *WorkerService) Complete(ctx context.Context, w WorkerPrincipal, key, ta
 	}
 	if !now.Before(c.Expires) {
 		return Task{}, Conflict
+	}
+	if proof.Verified {
+		// Worker 接纳同样只核对权威事实，不把客户端 Ref 或结果状态当证据。
+		if e = resultReportAdmission(ResultReportFacts{
+			Outcome: result.Outcome, NonEmptyProof: id(proof.Reference),
+			SixDigitFailure:     result.Failure != nil && validFailureCode(*result.Failure),
+			ExecutionTerminated: proof.Verified, RealInvocation: proof.Verified,
+			MeteringConfirmed: proof.Verified, CurrentEpoch: c.Epoch == result.Epoch,
+			ExactArtifact: digest(proof.Artifacts) == digest(result.Artifacts),
+			ReportOnly:    true, LeaseValid: true, SameKeyDigest: true,
+		}); e != nil {
+			return Task{}, e
+		}
 	}
 	seq, e := updateState(ctx, t, p, v, status, status, status, failure, artifacts, now)
 	if e != nil {

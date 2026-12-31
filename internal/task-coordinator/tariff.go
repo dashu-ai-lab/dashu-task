@@ -2,7 +2,6 @@ package taskcoordinator
 
 import (
 	"context"
-
 	"maps"
 	"sort"
 	"time"

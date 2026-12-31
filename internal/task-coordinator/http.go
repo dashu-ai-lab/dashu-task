@@ -124,7 +124,11 @@ func requestCredentials(r *http.Request, audience string) (Credentials, bool) {
 
 func endpoint(a Authenticator, audience string, fn httpEndpoint) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
+		// 自报身份、受众与 action 旧报文在入口直接拒绝，不补造字段。
+		if e := rejectSelfReported(r); e != nil {
+			failure(w, e)
+			return
+		}
 		rid, ok := header(r, "X-Request-ID")
 		if !ok || !id(rid) {
 			var e error
@@ -142,7 +146,7 @@ func endpoint(a Authenticator, audience string, fn httpEndpoint) http.HandlerFun
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		if audience == "runtimeRead" {
+		if audience == audienceRuntimeRead {
 			q, err := url.ParseQuery(r.URL.RawQuery)
 			if err != nil || len(q["phase"]) > 1 {
 				failure(w, Invalid)
@@ -153,8 +157,9 @@ func endpoint(a Authenticator, audience string, fn httpEndpoint) http.HandlerFun
 				failure(w, missing)
 				return
 			}
-			if credentials.RuntimePhase != "CONFIRM" && credentials.RuntimePhase != "EXECUTE" {
-				failure(w, Invalid)
+			// 受众与阶段动作同时核验，单有阶段或单有受众都不放行。
+			if err = verifyAudiencePhase(audience, credentials.RuntimePhase); err != nil {
+				failure(w, err)
 				return
 			}
 		}
@@ -167,12 +172,22 @@ func endpoint(a Authenticator, audience string, fn httpEndpoint) http.HandlerFun
 			failure(w, Unauthorized)
 			return
 		}
+		// 可信作用域只在此处从已验真身份链提取；领域动作仍由应用用例按自身契约判权。
+		if _, e = trustedScope(p); e != nil {
+			failure(w, e)
+			return
+		}
 		if e = fn(w, r.WithContext(ctx), p); e != nil {
 			failure(w, e)
 		}
 	}
 }
 func response(w http.ResponseWriter, status int, code Fault, msg string, data any) {
+	// 公共头集中收口：no-store 与 401 挑战头不散落到各入口。
+	w.Header().Set("Cache-Control", "no-store")
+	if status == http.StatusUnauthorized {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(struct {
@@ -186,22 +201,9 @@ func failure(w http.ResponseWriter, e error) {
 	if !errors.As(e, &f) {
 		f = Internal
 	}
-	// Preserve the distinction between rejected credentials and confirmed expiry.
-	messages := map[Fault]string{
-		malformed: "请求结构不合法", missing: "缺必填参数或请求头", Invalid: "参数值不合法",
-		Unauthorized: "未认证", CredentialExpired: "凭据已过期", Forbidden: "无权访问",
-		NotFound: "对象不存在或不可见", Conflict: "状态冲突", KeyConflict: "幂等键参数冲突",
-		Internal: "内部错误", PolicyDown: "权威依赖不可用", Unknown: "结果未知",
-	}
-	msg, ok := messages[f]
-	if !ok {
-		f = Internal
-		msg = messages[f]
-	}
-	if f == Unauthorized || f == CredentialExpired {
-		w.Header().Set("WWW-Authenticate", "Bearer")
-	}
-	response(w, int(f)/1000, f, msg, nil)
+	// 取码与描述统一走已登记表，原因链不进入响应正文。
+	f = f.Code()
+	response(w, int(f)/1000, f, f.Describe(), nil)
 }
 func success(w http.ResponseWriter, status int, v any) { response(w, status, 0, "success", v) }
 
@@ -384,8 +386,12 @@ func (s *Service) startHTTP(w http.ResponseWriter, r *http.Request, p Principal)
 	if e != nil {
 		return e
 	}
-	w.Header().Set("Location", "/internal/v1/task-operations/"+v.Operation)
-	success(w, 202, v)
+	// 完整可信 202 须先核对回执坐标，Location 只定位操作不授予读权。
+	location := taskOperationLocation(v.Operation)
+	if _, e = acceptanceReadCoordinate(v, location); e != nil {
+		return e
+	}
+	accepted(w, location, v)
 	return nil
 }
 func (s *Service) taskHTTP(w http.ResponseWriter, r *http.Request, p Principal) error {

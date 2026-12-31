@@ -1,4 +1,4 @@
-module dashu-task
+module github.com/dashu-ai-lab/dashu-task
 
 go 1.24.0
 

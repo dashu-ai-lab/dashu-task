@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	tasks "dashu-task/internal/task-coordinator"
+	tasks "github.com/dashu-ai-lab/dashu-task/internal/task-coordinator"
 )
 
 func TestBFFRequiresDependencies(t *testing.T) {

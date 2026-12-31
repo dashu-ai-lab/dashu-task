@@ -123,12 +123,15 @@ func (s *Service) stateReplay(ctx context.Context, t *sql.Tx, p Principal, actio
 	if e = s.authorize(ctx, p, action, task); e != nil {
 		return Task{}, true, e
 	}
-	if old != d {
-		return Task{}, true, KeyConflict
-	}
 	var snap Task
-	if json.Unmarshal(raw, &snap) != nil || snap.ID != task || snap.Attempt != attempt {
-		return Task{}, true, Internal
+	decoded := json.Unmarshal(raw, &snap) == nil
+	// 已持久处理结果只按现时查证权、原键原报文与原坐标读回，不恢复写权。
+	if e = storedResultReadback(StoredReceiptFacts{
+		ReadAuthority: true, ActionAuthority: true, OriginalKey: true,
+		SameKeyDigest: old == d, ReceiptDecoded: decoded,
+		OriginalCoordinates: decoded && snap.ID == task && snap.Attempt == attempt,
+	}); e != nil {
+		return Task{}, true, e
 	}
 	snap, e = s.visibleSnapshot(ctx, p, snap)
 	return snap, true, e
@@ -388,8 +391,9 @@ func (s *Service) RecordEvent(ctx context.Context, p Principal, key, task, claim
 	if e = t.QueryRowContext(ctx, `SELECT COALESCE(max(claim_sequence),0) FROM task_runtime.events WHERE tenant=$1 AND environment=$2 AND employee=$3 AND claim_id=$4`, p.Tenant, p.Environment, p.Employee, claim).Scan(&previous); e != nil {
 		return Task{}, Internal
 	}
-	if event.Sequence != previous+1 || (previous == 0 && event.Type != "STARTED") || (previous > 0 && event.Type == "STARTED") {
-		return Task{}, Conflict
+	// 领取内编号空间由集中判定核对，STARTED 固定 1、PROGRESS 从 2 起连续。
+	if e = claimEventSequence(previous, event.Sequence, event.Type); e != nil {
+		return Task{}, e
 	}
 	seq, e := updateState(ctx, t, p, v, "RUNNING", "EXECUTING", "RUNNING", nil, nil, now)
 	if e != nil {
@@ -463,6 +467,19 @@ func (s *Service) Complete(ctx context.Context, p Principal, key, task, claim st
 	}
 	if !now.Before(c.Expires) {
 		return Task{}, Conflict
+	}
+	if proof.Verified {
+		// 独立接纳动作分别核对执行终止、真实调用、计量、现纪元与确切成果版本。
+		if e = resultReportAdmission(ResultReportFacts{
+			Outcome: result.Outcome, NonEmptyProof: id(proof.Reference),
+			SixDigitFailure:     result.Failure != nil && validFailureCode(*result.Failure),
+			ExecutionTerminated: proof.Verified, RealInvocation: proof.Verified,
+			MeteringConfirmed: proof.Verified, CurrentEpoch: c.Epoch == result.Epoch,
+			ExactArtifact: digest(proof.Artifacts) == digest(result.Artifacts),
+			ReportOnly:    true, LeaseValid: true, SameKeyDigest: true,
+		}); e != nil {
+			return Task{}, e
+		}
 	}
 	seq, e := updateState(ctx, t, p, v, status, stage, opStatus, failure, artifacts, now)
 	if e != nil {

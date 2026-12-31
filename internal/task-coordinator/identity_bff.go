@@ -129,10 +129,11 @@ func (p *IdentityVerifier) Authenticate(ctx context.Context, c Credentials) (Pri
 		return Principal{}, PolicyDown
 	}
 	if out.Data == nil {
-		if res.StatusCode == 401 && (*out.Code == 401001 || *out.Code == 401002) {
+		// 对端码按已登记表比对，不在传输层自行编号或从文案猜码。
+		if res.StatusCode == 401 && (*out.Code == int(Unauthorized) || *out.Code == int(CredentialExpired)) {
 			return Principal{}, Unauthorized
 		}
-		if res.StatusCode == 403 && *out.Code == 403001 {
+		if res.StatusCode == 403 && *out.Code == int(Forbidden) {
 			return Principal{}, Forbidden
 		}
 		return Principal{}, PolicyDown

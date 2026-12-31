@@ -559,6 +559,14 @@ func (s *WorkerService) recoveryConfig(a RecoveryAuthenticator) http.HandlerFunc
 		if b.Config != ref {
 			return Conflict
 		}
+		// 独立受众、EXECUTE 设备证明、锁版原值与现时阻断由集中判定复核。
+		if e = executionBindingRead(ExecutionBindingFacts{
+			Audience: audienceRuntimeRead, Phase: c.RuntimePhase,
+			DeviceProof: p.Worker.valid(), ExecuteRead: true,
+			LockedVersion: true, AcceptBefore: true,
+		}); e != nil {
+			return e
+		}
 		success(w, 200, v)
 		return nil
 	})

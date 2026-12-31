@@ -15,9 +15,66 @@ import (
 	"unicode/utf8"
 )
 
+// Fault 是层间具名带码错误，携带已登记六位码与可安全展示的错误描述。
 type Fault int
 
-func (f Fault) Error() string { return fmt.Sprintf("task fault %d", f) }
+// 已登记六位码与可安全展示描述的唯一映射；不把原因链或敏感原文写入描述。
+var faultDescriptions = map[Fault]string{
+	400001: "请求结构不合法", 400002: "缺必填参数或请求头", Invalid: "参数值不合法",
+	Unauthorized: "未认证", CredentialExpired: "凭据已过期", Forbidden: "无权访问",
+	NotFound: "对象不存在或不可见", Conflict: "状态冲突", KeyConflict: "幂等键参数冲突",
+	Internal: "内部错误", PolicyDown: "权威依赖不可用", Unknown: "结果未知",
+}
+
+// Describe 返回该错误码对应的可安全展示描述；未登记码收敛为内部错误描述。
+func (f Fault) Describe() string {
+	message, ok := faultDescriptions[f]
+	if !ok {
+		return faultDescriptions[Internal]
+	}
+	return message
+}
+
+// Code 返回已登记六位码；未登记码收敛为内部错误码，不向上游猜测编号。
+func (f Fault) Code() Fault {
+	if _, ok := faultDescriptions[f]; !ok {
+		return Internal
+	}
+	return f
+}
+
+// Error 同时带错误码与错误描述，原因链不得进入响应正文或日志。
+func (f Fault) Error() string { return fmt.Sprintf("task fault %d: %s", f.Code(), f.Code().Describe()) }
+
+// Wrap 保留层间原因链，但不把原因文本并入可安全展示描述。
+func (f Fault) Wrap(cause error) error {
+	if cause == nil {
+		return f
+	}
+	return &FaultCause{code: f.Code(), cause: cause}
+}
+
+// FaultCause 是带码错误与原因链的层间载体，错误文本只暴露码与描述。
+type FaultCause struct {
+	code  Fault
+	cause error
+}
+
+// Error 只返回码与可安全展示描述，原因链不进响应正文或日志。
+func (e *FaultCause) Error() string { return e.code.Error() }
+
+// Unwrap 供上层诊断定位原因，不参与对外取码与描述映射。
+func (e *FaultCause) Unwrap() error { return e.cause }
+
+// As 让 errors.As 仍可按已登记码取回原 Fault，不因包装丢码。
+func (e *FaultCause) As(target any) bool {
+	code, ok := target.(*Fault)
+	if !ok {
+		return false
+	}
+	*code = e.code
+	return true
+}
 
 const (
 	Invalid           Fault = 400003

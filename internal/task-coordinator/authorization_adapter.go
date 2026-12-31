@@ -5,7 +5,7 @@ import (
 	"errors"
 	"slices"
 
-	auth "dashu-task/internal/task-authorization"
+	auth "github.com/dashu-ai-lab/dashu-task/internal/task-authorization"
 )
 
 // CurrentTaskPolicy 读当前员工、对象及项目策略；调用方已通过会话认证。

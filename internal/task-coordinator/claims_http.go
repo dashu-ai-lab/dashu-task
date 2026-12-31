@@ -41,8 +41,7 @@ func (s *Service) claimHTTP(w http.ResponseWriter, r *http.Request, p Principal)
 	if e != nil {
 		return e
 	}
-	w.Header().Set("Location", "/internal/v1/tasks/"+c.Task+"/claims/"+c.ID)
-	success(w, 201, c)
+	created(w, "/internal/v1/tasks/"+c.Task+"/claims/"+c.ID, c)
 	return nil
 }
 func (s *Service) getClaimHTTP(w http.ResponseWriter, r *http.Request, p Principal) error {
