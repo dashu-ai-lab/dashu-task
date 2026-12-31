@@ -151,3 +151,21 @@
 第 3 组公共线规（3.2）：`internal/task-coordinator/wire.go` 集中 `PublicWire`（唯一 `X-Request-ID`、`no-store`、405 协议层无正文与 `Allow`）、`created`／`accepted`（201/202 的 `Location`），`response` 集中 401 的 `WWW-Authenticate` 与三字段信封；`cmd/task-host/assemble.go` 用 `tasks.PublicWire` 包装唯一宿主入口。`internal/task-coordinator/wire_contract_test.go` 表驱动 `t.Run` 核对已登记码与 `floor(code/1000)==HTTP`、五类降级反例、公共头与 201/202 `Location`；`go test ./... -count=1`、`go test -race ./...`、`go vet ./...`、`python3 scripts/check_go_quality.py`（`检查 14 个 Go 文件，违规 0 项`）与 `openspec validate dashu-task-dev --strict` 全部通过。405 按公共约定不自行登记 405 编号、无正文；202 仍只表示持久受理。以上仅为开发线静态与隔离测试证据，不提级为联签、真实联验或放行。
 
 目录统计：基础档 58／Worker 目标档 5／计量交接 11；四类契约标注为原评审迁移 37 项、新私有候选 7 项、公开投影候选 3 项、兼容／延期评估 2 项，`联合评审未冻结` 冻结标记 3 项、其他评审／交接登记 22 项；候选开关 ID 全部取自 `internal/task-coordinator/gates.go` 的 11 组，状态恒为 `GATE_PENDING`，台账级 `A0_COVERAGE`／`A14_ACTION_1`／`C02_WINDOW` 不逐行绑定。`P0_BG_TARGET_V1` 五项与基础档同方法、同路径、同 `operationId`，基础档唯一注册数仍为 58，不计作第二条注册。以上只为目录登记与静态自洽，**不注册候选路由、不生成生产客户端、不宣称协议冻结、联签、真实联验或生产放行**；11 组门禁与 25 项权限动作状态不提级。
+
+## 收口复验（对端稿恢复、冻结工具链复核与两库 DDL 加载，2026-12-31）
+
+本轮为「完成所有工作」收口复验，只登记可自主取得的事实，不改契约、不改测试断言、不勾选 8.2、不提级门禁。
+
+| 命令／动作 | 证据等级 | 结果 |
+|---|---|---|
+| 由 `dashu-workflow-engine` 仓 `1e6566e^` 按字节恢复 `openapi.workflow-engine.v1.yaml`（SHA-256 `b2034f69ba0e89a7f8475286d2ac8fc54f723e1e0ae029e8589f091f691af97e`，提交 `c41fb01`） | 工具环境修复 | 与历史原稿一致，非新造稿；不改双档对照口径与 7 份仓内机器稿 |
+| `python3 check_task_api.py` / `--matrix` | 目录自洽（最低等级） | 退出 0；74/74 项（58/58、5/5、11/11）、任务中心静态差异 0 项、对端静态差异 0 项、11 组 `GATE_PENDING`、25 项待联合登记权限动作 |
+| `python3 scripts/build_contract_catalog.py --check` | 目录自洽 | 通过：74 项宿主操作、58 项基础档机器覆盖、8 个静态检查坐标、四类标注齐全 |
+| `python3 generate_schedule_contract.py --check` | 目录自洽 | 9 项计划候选、不注册路由 |
+| `python3 scripts/check_go_quality.py` / `--self-test` | 静态 | 检查 62 个 Go 文件违规 0 项；2 组 import 反例均检出、合规样本无违规 |
+| `GOTOOLCHAIN=go1.24.0 go test ./... -count=1` / `go vet ./...` / `go test -race ./...` | 同版本 amd64 复核 | `go1.24.0 darwin/amd64`，5 个包全部 ok，vet 干净、race 全通过；`gofmt -l .` 为空。**arm64 原生同条件复测仍未取得**，不以本行冒充 |
+| `openspec validate dashu-task-dev --strict` | 静态 | `Change 'dashu-task-dev' is valid`；`openspec list` 仍为 45/46 |
+| 一次性 PostgreSQL 19.0（`/tmp` 临时集群，`pg_ctl stop -m fast` 并清理）加载两库 `schema.sql` | **真实组件集成（仅 DDL 加载层）** | 两库 `-v ON_ERROR_STOP=1` 均加载成功；`task_runtime` 13 张表、`task_material` 1 张表，两库互不出现对方 Schema，运行库库内外键 21 条、无跨库对象 |
+| `TASK_TEST_POSTGRES_DSN` 下 `go test -run '^TestPostgresTaskAcceptance$'` | 阻塞（非通过） | `open ../../schema/001_task_runtime.sql: no such file or directory`；现行仓只有 `database/<库名>/schema.sql`，工作区根无统一 `database/`，联库用例所需迁移／授权脚本目录属结构性缺件，不复制基线改路径、不改测试断言 |
+
+结论：本轮消除了「对端 BASELINE 稿缺件」与「静态契约入口不可复跑」两项阻塞，补得同版本 amd64 门禁复核与两库 DDL 层真实组件证据；8.2 的正式管理接口注册回读、真实回执、七类边界、复测收尾与四级报告仍未执行，`tasks.md:71` 保持未勾选。25 条 `--- SKIP`、11 组 `GATE_PENDING`、25 项权限动作、`REL-05`／`BG-M04` 与后台多用户压测状态不提级，静态结论不作联签、契约冻结、真实联验或生产放行证据。
