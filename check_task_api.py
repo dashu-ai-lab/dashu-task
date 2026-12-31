@@ -9,10 +9,11 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent
-SERVICES = ROOT.parents[1]
-CONTROL = SERVICES / 'access' / 'dashu-control-panel'
-DOCS = SERVICES.parent / 'dashu-ai-document' / '03-接口与协议' / '03-任务治理与执行'
+WORKSPACE = ROOT.parent
+CONTROL = WORKSPACE / 'dashu-control-panel'
+DOCS = WORKSPACE / 'dashu-document' / '03-接口协议' / '02-服务 API 分册'
 CATALOG = DOCS / '大树任务中心 API 接口详细设计-正式版-V1.0.md'
+IDENTITY_PEER_FILE = WORKSPACE / 'dashu-identity' / 'openapi.workflow-input-identity-target.yaml'
 METHODS = {'get', 'post', 'patch', 'put', 'delete'}
 COORDINATION = ROOT / 'openapi.task-coordination-v1-review.yaml'
 RUNTIME = ROOT / 'openapi.runtime-config-v1-review.yaml'
@@ -638,7 +639,7 @@ def check_input_identity_review(spec):
         if (set(shape['required']) != keys or set(shape['properties']) != keys
                 or shape.get('additionalProperties') is not False):
             errors.append(f'输入身份查证字段不符：{name}')
-    peer_path = ROOT / IDENTITY_INPUT_REVIEW
+    peer_path = IDENTITY_PEER_FILE
     if not peer_path.is_file():
         return errors + ['缺少 Identity 工作流输入权威评审契约']
     peer = load(peer_path)['components']['schemas']
@@ -963,7 +964,7 @@ def check_engine_binding(task, engine, profile):
 
 
 def check_workflow_peers(task):
-    root = SERVICES / 'execution'
+    root = WORKSPACE
     engine = root / 'dashu-workflow-engine'
     errors = []
     for profile, tail in [('BASELINE', 'v1'), ('TARGET', 'target.v1')]:
@@ -1489,7 +1490,7 @@ def inventory(public, matrix=False):
         group = {WORKER_TARGET: 'Worker 目标档', METERING_HANDOFF: '计量交接'}.get(path, '基础档')
         if path == COORDINATION:
             errors.extend(check_acceptance_local(spec))
-            changes = SERVICES.parent / 'dashu-ai-document/openspec/changes'
+            changes = WORKSPACE / 'openspec' / 'changes'
             check_acceptance_peers(spec, changes, errors, blockers)
             errors.extend(check_coordination_index(spec, load(RUNTIME)))
             errors.extend(check_worker_claim_signoff(spec, text))
