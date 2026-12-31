@@ -10,7 +10,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent
 SERVICES = ROOT.parents[1]
-CONTROL = SERVICES / 'access' / 'dashu-control-plane'
+CONTROL = SERVICES / 'access' / 'dashu-control-panel'
 DOCS = SERVICES.parent / 'dashu-ai-document' / '03-接口与协议' / '03-任务治理与执行'
 CATALOG = DOCS / '大树任务中心 API 接口详细设计-正式版-V1.0.md'
 METHODS = {'get', 'post', 'patch', 'put', 'delete'}

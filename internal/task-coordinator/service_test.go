@@ -412,7 +412,7 @@ func TestPostgresContinuationWire(t *testing.T) {
 	}
 	cmd := exec.CommandContext(ctx, "go", "test", "./internal/transport/httpapi", "-run",
 		"^TestContinuationPilotWire$", "-v", "-count=1")
-	cmd.Dir = "../../../../access/dashu-control-plane"
+	cmd.Dir = "../../../../access/dashu-control-panel"
 	cmd.Env = append(os.Environ(), "J1_FIXTURE_ORIGIN="+srv.URL, "J1_FIXTURE_CA="+string(ca),
 		"J1_FIXTURE_PARENT="+parent.ID, "J1_FIXTURE_KEY="+key)
 	out, err := cmd.CombinedOutput()
