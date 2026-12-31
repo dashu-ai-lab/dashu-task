@@ -1,0 +1,3770 @@
+openapi: 3.1.0
+info:
+  title: 大树任务中心工作流授权、输入及调试目标 API
+  version: 1.0.0-review.2
+  description: 私有评审契约；W1 增量为事实查证、绑定后执行读取阶段及正式输入读口，目标 DEBUG 范围仍独立。未联签、未接线，不替换已实施线规。
+security:
+- ServiceBearer: []
+  WorkloadMTLS: []
+paths:
+  /internal/v1/workflow-debug-runs:
+    post:
+      operationId: acceptWorkflowDebugRun
+      description: 控制面 BFF 受信服务身份及原员工委托；scope 缺省按 GRAPH 规范化。只在持有 Definition OPEN、校验后持久化任务和快照。 首期仅接受纯值；非空材料或需材料的输入在持久受理前返回 400003。
+      parameters:
+      - name: X-Request-ID
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: traceparent
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      - name: tracestate
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 512
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_-]+$
+          example: demo-command-000001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DebugAdmission'
+      responses:
+        '202':
+          description: 受理成功，不等于执行完成。
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            Location:
+              required: true
+              schema:
+                type: string
+                pattern: ^/internal/v1/task-operations/[^/]+$
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/DebugAccepted'
+        '400':
+          description: 平台错误码：400001 / 400002 / 400003
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum: &id001
+                    - 400001
+                    - 400002
+                    - 400003
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '401':
+          description: '401001: 凭据缺失或无效；401002: 凭据已确认过期'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            WWW-Authenticate:
+              required: true
+              schema:
+                type: string
+                pattern: ^Bearer(?:[ \t]+[^\r\n]+)?$
+              example: Bearer
+              description: Bearer challenge; omit error when credentials are absent; invalid_token may be included when the token is confirmed
+                invalid or expired.
+            X-Operation-ID:
+              required: false
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              description: 仅已分配且允许可见的原操作ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '401001':
+                  value:
+                    code: 401001
+                    message: 凭据缺失或无效
+                    data: null
+                '401002':
+                  value:
+                    code: 401002
+                    message: 凭据已确认过期
+                    data: null
+        '403':
+          description: 平台错误码：403001
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum: &id002
+                    - 403001
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '404':
+          description: 平台错误码：404001 / 404002
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum: &id004
+                    - 404001
+                    - 404002
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '409':
+          description: 平台错误码：409001 / 409002
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum:
+                    - 409001
+                    - 409002
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '503':
+          description: 平台错误码：503002 / 503003
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum: &id005
+                    - 503002
+                    - 503003
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+      x-permission-action-status: JOINT_REGISTRATION_REQUIRED
+      x-permission-review-id: A09
+  /internal/v1/workflow-runtime-authorizations:
+    post:
+      operationId: authorizeWorkflowRuntime
+      description: 按阶段专用受众、mTLS 与现时对象权限分别判定，禁止凭正文选择身份。DISPATCH 只准首次接纳；DISPATCH_FACT_READ 只读原事实，不授执行许可。COMMAND_DECISION_VERIFY 仅 Engine 专用受众核验已持久的原取消或恢复决定，不消费决定或签发执行许可。VERSION_READ
+        仅隔离历史迁移链，W1 不得回退；EXECUTION_READ 仅 VERSION，绑定后首次加载、重启及获准恢复重载均复核原绑定、当前纪元与期限，恢复使用新纪元。原派发有效期不决定现时读权。节点三阶段只准 Identity，分别核验原节点意图，不签令牌。新增阶段不披露缺失版本。
+      security:
+      - ServiceBearer: []
+        WorkloadMTLS: []
+      - WorkflowCommandDecisionBearer: []
+        WorkloadMTLS: []
+      x-review-command-decision-security: 仅 WorkflowCommandDecisionBearer 与 WorkloadMTLS 可用于 COMMAND_DECISION_VERIFY；该专用受众不允许其他阶段。
+      parameters:
+      - name: X-Request-ID
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: traceparent
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      - name: tracestate
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 512
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowRuntimeAuthorization'
+      responses:
+        '200':
+          description: 返回权威结果。
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/WorkflowRuntimeEvidence'
+        '400':
+          description: 平台错误码：400001 / 400002 / 400003
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum: *id001
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '401':
+          description: '401001: 凭据缺失或无效；401002: 凭据已确认过期'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            WWW-Authenticate:
+              required: true
+              schema:
+                type: string
+                pattern: ^Bearer(?:[ \t]+[^\r\n]+)?$
+              example: Bearer
+              description: Bearer challenge; omit error when credentials are absent; invalid_token may be included when the token is confirmed
+                invalid or expired.
+            X-Operation-ID:
+              required: false
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              description: 仅已分配且允许可见的原操作ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '401001':
+                  value:
+                    code: 401001
+                    message: 凭据缺失或无效
+                    data: null
+                '401002':
+                  value:
+                    code: 401002
+                    message: 凭据已确认过期
+                    data: null
+        '403':
+          description: 平台错误码：403001
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum: *id002
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '404':
+          description: 平台错误码：404001
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum:
+                    - 404001
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '409':
+          description: 平台错误码：409001
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum: &id003
+                    - 409001
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '500':
+          description: 平台错误码：500001
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum:
+                    - 500001
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '503':
+          description: 平台错误码：503001 / 503002 / 503003 / 503004
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum:
+                    - 503001
+                    - 503002
+                    - 503003
+                    - 503004
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+      x-permission-action-status: JOINT_REGISTRATION_REQUIRED
+      x-permission-review-id: A10
+      x-review-phase-callers:
+        DISPATCH: Engine
+        DISPATCH_FACT_READ: Engine
+        COMMAND_DECISION_VERIFY: Engine
+        VERSION_READ: Definition
+        EXECUTION_READ: Definition
+        ISSUE: Identity
+        EXCHANGE: Identity
+        VERIFY: Identity
+      x-execution-read-policy:
+        W1: EXECUTION_READ
+        historical-migration: VERSION_READ
+        description: 由受信部署和认证身份确定。W1 请求不含 dispatch_grant_ref，原引用仅在绑定中回显。未绑定、撤权、旧纪元、超期或权威不可用不得返回正向证据。
+      x-review-write-drain:
+        manual-case-closure: no-effect
+        required-for-closure: [writes-drained, facts-verified, reconciliation-persisted]
+        phases: [DISPATCH, COMMAND_DECISION_VERIFY]
+        description: 按尝试及原决定串行登记每次正向证据有效期与停止签发。严格档不可逆提交须早于各自 expires_at；另签持久围栏档还须核对 Engine 原范围封闭或严格空范围证明，禁止混档。仅整次尝试排空且完成对账后才回显排空与关闭时间对。见 Engine §4.9C。
+      x-review-engine-original-fact-lookup:
+        path: /internal/v1/workflow-run-dispatch-receipts
+        method: GET
+        required-query:
+        - task_id
+        - attempt_id
+        command-query-all-or-none:
+        - run_id
+        - command_kind
+        - decision_ref
+        description: W1 必签。正常与异常启动均先核对原事实，再按原回执的 run_id 读绑定前元数据，核对后绑定。A10 DISPATCH_FACT_READ 按原尝试或原决定核验，不要求先绑定。原命令未知不得换键；仅明确未受理且仍可取消时按现纪元重新签发。NOT_RECORDED 要求永久封闭原决定、排空且证据完整。
+      x-review-command-decision-sign-off:
+        status: JOINT_REVIEW_REQUIRED
+        gates:
+          A10-D: PENDING
+          A10-V: PENDING
+          A10-F: PENDING
+        engine-read-back: getWorkflowRunDispatchReceipt
+  /internal/v1/workflow-release-inputs/read:
+    post:
+      operationId: readWorkflowReleaseInput
+      description: 仅 Engine 的 RELEASE 专用 INPUT_READ 身份和 mTLS；在线验真、按原快照判权，返回前复核当前尝试、状态、期限及撤权，失败不返回部分输入。禁止跨用途、转发员工委托或复用派发授权。仅已绑定运行，核对现时纪元、原版本和双摘要；未联签材料禁止读取。
+      security:
+      - WorkflowReleaseInputBearer: []
+        WorkloadMTLS: []
+      parameters:
+      - name: X-Request-ID
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: traceparent
+        in: header
+        schema:
+          type: string
+          maxLength: 256
+      - name: tracestate
+        in: header
+        schema:
+          type: string
+          maxLength: 512
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseInputRequest'
+      responses:
+        '200':
+          description: 当前可读的原确切纯值输入；无材料引用正文，不授任何节点调用许可。
+          headers:
+            X-Request-ID:
+              required: true
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/ReleaseInputResult'
+        '400':
+          description: 平台错误码：400001 / 400002 / 400003
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum: *id001
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '401':
+          description: '401001: 凭据缺失或无效；401002: 凭据已确认过期'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            WWW-Authenticate:
+              required: true
+              schema:
+                type: string
+                pattern: ^Bearer(?:[ \t]+[^\r\n]+)?$
+              example: Bearer
+              description: Bearer challenge; omit error when credentials are absent; invalid_token may be included when the token is confirmed
+                invalid or expired.
+            X-Operation-ID:
+              required: false
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              description: 仅已分配且允许可见的原操作ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '401001':
+                  value:
+                    code: 401001
+                    message: 凭据缺失或无效
+                    data: null
+                '401002':
+                  value:
+                    code: 401002
+                    message: 凭据已确认过期
+                    data: null
+        '403':
+          description: 平台错误码：403001
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum: *id002
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '404':
+          description: 平台错误码：404001
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum:
+                    - 404001
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '409':
+          description: 平台错误码：409001
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum: *id003
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '500':
+          description: 平台错误码：500001
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum:
+                    - 500001
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '503':
+          description: 平台错误码：503001 / 503002 / 503003 / 503004
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum:
+                    - 503001
+                    - 503002
+                    - 503003
+                    - 503004
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+      x-permission-action-status: JOINT_REGISTRATION_REQUIRED
+      x-permission-review-id: A13
+      x-review-input-purpose: RELEASE
+      x-review-identity-verification:
+        status: JOINT_REVIEW_REQUIRED
+        authority: Identity
+        method: POST
+        authoritative-review-contract: ../../access/dashu-identity/openapi.workflow-input-identity-target.yaml
+        path: /internal/v1/identity/workflow-input-verifications
+        purpose-profile: RELEASE
+        profile-source: registered-task-client-mTLS
+        request-max-bytes: 4096
+        max-credential-lifetime-seconds: 300
+        request-schema: '#/components/schemas/InputIdentityPeerRequest'
+        response-schemas:
+          '200': '#/components/schemas/InputIdentityPeer200'
+          '400': '#/components/schemas/InputIdentityPeer400'
+          '403': '#/components/schemas/InputIdentityPeer403'
+          '503': '#/components/schemas/InputIdentityPeer503'
+        cache-control: no-store
+        audience-registration: PENDING
+  /internal/v1/workflow-debug-admission-checks:
+    post:
+      operationId: checkWorkflowDebugAdmission
+      description: 仅 Definition 查证专用受众及已登记 mTLS 工作负载；查询同一可信租户的持久终态证据，回显原发起员工和环境，用于绑定调试门禁坐标，不是派发或输入许可。尚未终结或权威未知返回 503，不能从 404 推断不存在任务。
+      security:
+      - DefinitionDebugEvidenceBearer: []
+        WorkloadMTLS: []
+      parameters:
+      - name: X-Request-ID
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: traceparent
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      - name: tracestate
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 512
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - workflow_id
+              - admission_id
+              - evidence_ref
+              properties:
+                workflow_id:
+                  $ref: '#/components/schemas/UUID'
+                admission_id:
+                  $ref: '#/components/schemas/UUID'
+                evidence_ref:
+                  $ref: '#/components/schemas/Ref'
+      responses:
+        '200':
+          description: 返回权威结果。
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/AdmissionOutcome'
+        '400':
+          description: 平台错误码：400001 / 400002 / 400003
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum: *id001
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '401':
+          description: '401001: 凭据缺失或无效；401002: 凭据已确认过期'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            WWW-Authenticate:
+              required: true
+              schema:
+                type: string
+                pattern: ^Bearer(?:[ \t]+[^\r\n]+)?$
+              example: Bearer
+              description: Bearer challenge; omit error when credentials are absent; invalid_token may be included when the token is confirmed
+                invalid or expired.
+            X-Operation-ID:
+              required: false
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              description: 仅已分配且允许可见的原操作ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '401001':
+                  value:
+                    code: 401001
+                    message: 凭据缺失或无效
+                    data: null
+                '401002':
+                  value:
+                    code: 401002
+                    message: 凭据已确认过期
+                    data: null
+        '403':
+          description: 平台错误码：403001
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum: *id002
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '404':
+          description: 平台错误码：404001 / 404002
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum: *id004
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '409':
+          description: 平台错误码：409001
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum: *id003
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '503':
+          description: 平台错误码：503002 / 503003
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum: *id005
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+      x-permission-action-status: JOINT_REGISTRATION_REQUIRED
+      x-permission-review-id: A11
+  /internal/v1/workflow-debug-inputs/read:
+    post:
+      operationId: readWorkflowDebugInputs
+      description: 仅 Engine 的 DEBUG 专用 INPUT_READ 身份和 mTLS；在线验真、按原快照判权，返回前复核当前尝试、状态、期限及撤权，失败不返回部分输入。禁止跨用途、转发员工委托或复用派发授权。当前档须带 run_id 与 execution_epoch，回显两项、双摘要及原持久契约档；仅
+        TARGET 回显原 scope，BASELINE 不合成范围；不回退旧请求。纯值请求 16 KiB、input_values 1 MiB 上限。
+      parameters:
+      - name: X-Request-ID
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: traceparent
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      - name: tracestate
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 512
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - phase
+              - task_id
+              - attempt_id
+              - workflow_id
+              - version_id
+              - input_snapshot_ref
+              - run_id
+              - execution_epoch
+              properties:
+                run_id:
+                  $ref: '#/components/schemas/UUID'
+                execution_epoch:
+                  $ref: '#/components/schemas/WorkflowEpoch'
+                phase:
+                  type: string
+                  const: INPUT_READ
+                task_id:
+                  $ref: '#/components/schemas/Ref'
+                attempt_id:
+                  $ref: '#/components/schemas/Ref'
+                workflow_id:
+                  $ref: '#/components/schemas/UUID'
+                version_id:
+                  $ref: '#/components/schemas/UUID'
+                input_snapshot_ref:
+                  $ref: '#/components/schemas/Ref'
+      responses:
+        '200':
+          description: 返回权威结果。
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/DebugInputSnapshot'
+        '400':
+          description: 平台错误码：400001
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum:
+                    - 400001
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '401':
+          description: '401001: 凭据缺失或无效；401002: 凭据已确认过期'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            WWW-Authenticate:
+              required: true
+              schema:
+                type: string
+                pattern: ^Bearer(?:[ \t]+[^\r\n]+)?$
+              example: Bearer
+              description: Bearer challenge; omit error when credentials are absent; invalid_token may be included when the token is confirmed
+                invalid or expired.
+            X-Operation-ID:
+              required: false
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              description: 仅已分配且允许可见的原操作ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '401001':
+                  value:
+                    code: 401001
+                    message: 凭据缺失或无效
+                    data: null
+                '401002':
+                  value:
+                    code: 401002
+                    message: 凭据已确认过期
+                    data: null
+        '403':
+          description: 平台错误码：403001
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+              required: true
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    minimum: 100000
+                    maximum: 999999
+                    enum:
+                    - 403001
+                  message:
+                    type: string
+                  data:
+                    type: 'null'
+                additionalProperties: false
+        '404':
+          $ref: '#/components/responses/WorkflowNotVisible'
+        '409':
+          $ref: '#/components/responses/WorkflowInputBindingConflict'
+        '500':
+          $ref: '#/components/responses/WorkflowInternalError'
+        '503':
+          $ref: '#/components/responses/WorkflowUnavailable'
+      x-permission-action-status: JOINT_REGISTRATION_REQUIRED
+      x-permission-review-id: A12
+      x-review-input-purpose: DEBUG
+      security:
+      - WorkflowDebugInputBearer: []
+        WorkloadMTLS: []
+      x-review-identity-verification:
+        status: JOINT_REVIEW_REQUIRED
+        authority: Identity
+        method: POST
+        authoritative-review-contract: ../../access/dashu-identity/openapi.workflow-input-identity-target.yaml
+        path: /internal/v1/identity/workflow-input-verifications
+        purpose-profile: DEBUG
+        profile-source: registered-task-client-mTLS
+        request-max-bytes: 4096
+        max-credential-lifetime-seconds: 300
+        request-schema: '#/components/schemas/InputIdentityPeerRequest'
+        response-schemas:
+          '200': '#/components/schemas/InputIdentityPeer200'
+          '400': '#/components/schemas/InputIdentityPeer400'
+          '403': '#/components/schemas/InputIdentityPeer403'
+          '503': '#/components/schemas/InputIdentityPeer503'
+        cache-control: no-store
+        audience-registration: PENDING
+components:
+  securitySchemes:
+    ServiceBearer:
+      type: http
+      scheme: bearer
+    WorkloadMTLS:
+      type: mutualTLS
+    WorkflowCommandDecisionBearer:
+      type: http
+      scheme: bearer
+      description: Engine 核验权威取消或恢复决定的专用受众，待联合登记。
+    DefinitionDebugEvidenceBearer:
+      type: http
+      scheme: bearer
+      description: Definition 到任务中心的 DEBUG 门禁终态查证专用只读受众。
+    WorkflowReleaseInputBearer:
+      type: http
+      scheme: bearer
+      description: RELEASE 输入读取专用受众；待联合登记，不可使用员工委托或节点工具凭据。
+    WorkflowDebugInputBearer:
+      type: http
+      scheme: bearer
+      description: Engine DEBUG 输入读取专用身份；目标受众待联合登记，不得用于 RELEASE。
+  responses:
+    WorkflowNotVisible:
+      description: 原输入对象不可披露；不表示未受理。
+      headers: &id006
+        X-Request-ID:
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        Cache-Control:
+          required: true
+          schema:
+            const: no-store
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            - message
+            - data
+            properties:
+              code:
+                const: 404001
+              message:
+                type: string
+              data:
+                type: 'null'
+    WorkflowInputBindingConflict:
+      description: 经授权可披露的运行、纪元或原输入绑定冲突；不得返回输入或回退旧报文。
+      headers: *id006
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - code
+            - message
+            - data
+            properties:
+              code:
+                const: 409001
+              message:
+                type: string
+                minLength: 1
+              data:
+                type: 'null'
+    WorkflowInternalError:
+      description: 本域内部异常；不返部分许可或输入。
+      headers: *id006
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            - message
+            - data
+            properties:
+              code:
+                const: 500001
+              message:
+                type: string
+              data:
+                type: 'null'
+    WorkflowUnavailable:
+      description: 数据存储、身份/策略、其他依赖或系统容量故障，失败关闭。
+      headers: *id006
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            - message
+            - data
+            properties:
+              code:
+                enum:
+                - 503001
+                - 503002
+                - 503003
+                - 503004
+              message:
+                type: string
+              data:
+                type: 'null'
+    Error:
+      description: 平台错误信封；各操作按 HTTP 状态收窄登记错误码。
+      headers:
+        X-Request-ID:
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+          required: true
+        Cache-Control:
+          schema:
+            const: no-store
+          required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            - message
+            - data
+            properties:
+              code:
+                type: integer
+                minimum: 100000
+                maximum: 999999
+              message:
+                type: string
+              data:
+                type: 'null'
+            additionalProperties: false
+  schemas:
+    DebugScope:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required:
+        - kind
+        properties:
+          kind:
+            const: GRAPH
+          trigger_node_id:
+            type: string
+            minLength: 1
+      - type: object
+        additionalProperties: false
+        required:
+        - kind
+        - node_path
+        properties:
+          kind:
+            const: NODE
+          node_path:
+            type: array
+            items:
+              type: string
+              minLength: 1
+            maxItems: 9
+            minItems: 1
+    UUID:
+      type: string
+      format: uuid
+    Ref:
+      type: string
+      minLength: 1
+      maxLength: 1024
+    Digest:
+      type: string
+      pattern: ^sha256:[0-9a-f]{64}$
+    Instant:
+      type: string
+      format: date-time
+    Epoch:
+      type: string
+      pattern: ^[1-9][0-9]*$
+    MaterialRef:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        version_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        digest:
+          type: string
+          pattern: ^sha256:[a-f0-9]{64}$
+          example: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      required:
+      - id
+      - version_id
+      - digest
+      additionalProperties: false
+      description: 不可变版本引用；由权威源校验，不能只按名称关联。
+    DebugAdmission:
+      type: object
+      additionalProperties: false
+      required:
+      - workflow_id
+      - version_id
+      - input_values
+      properties:
+        workflow_id:
+          $ref: '#/components/schemas/UUID'
+        version_id:
+          $ref: '#/components/schemas/UUID'
+        input_values:
+          type: object
+          description: 仅普通 JSON 值；不得把受管材料引用藏在值中。按确切调试投影和材料类型规则验证。
+        material_refs:
+          type: array
+          items:
+            $ref: '#/components/schemas/MaterialRef'
+          default: []
+          maxItems: 0
+          description: 首期仅纯值。允许省略或空数组；非空在持久受理前返回 400003。
+        scope:
+          $ref: '#/components/schemas/DebugScope'
+    DebugAccepted:
+      type: object
+      additionalProperties: false
+      required:
+      - operation_id
+      - task_id
+      - status
+      properties:
+        operation_id:
+          $ref: '#/components/schemas/UUID'
+        task_id:
+          $ref: '#/components/schemas/UUID'
+        status:
+          type: string
+          const: ACCEPTED
+    WorkflowRef:
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: ^[A-Za-z0-9_.:-]+$
+    WorkflowEpoch:
+      type: string
+      pattern: ^[1-9][0-9]*$
+      maxLength: 19
+      description: 正十进制 int64 字符串，语义校验上界。
+    OriginalWorkflowBinding:
+      type: object
+      additionalProperties: false
+      required:
+      - workflow_id
+      - version_id
+      - definition_digest
+      - manifest_digest
+      - input_snapshot_ref
+      - purpose
+      - deadline_at
+      - dispatch_grant_ref
+      properties:
+        workflow_id:
+          $ref: '#/components/schemas/UUID'
+        version_id:
+          $ref: '#/components/schemas/UUID'
+        definition_digest:
+          $ref: '#/components/schemas/Digest'
+        manifest_digest:
+          $ref: '#/components/schemas/Digest'
+        input_snapshot_ref:
+          $ref: '#/components/schemas/WorkflowRef'
+        purpose:
+          enum:
+          - DEBUG
+          - RELEASE
+        deadline_at:
+          $ref: '#/components/schemas/Instant'
+        dispatch_grant_ref:
+          $ref: '#/components/schemas/WorkflowRef'
+        budget_ref:
+          $ref: '#/components/schemas/WorkflowRef'
+        release_ref:
+          $ref: '#/components/schemas/WorkflowRef'
+        scope:
+          $ref: '#/components/schemas/DebugScope'
+      if:
+        properties:
+          purpose:
+            const: RELEASE
+      then:
+        required:
+        - release_ref
+        not:
+          required:
+          - scope
+      else:
+        not:
+          required:
+          - release_ref
+    ProfiledWorkflowBinding:
+      type: object
+      description: 契约档来自原尝试的受信持久绑定，不由请求或 scope 推定。
+      required:
+      - contract_profile
+      - binding
+      properties:
+        contract_profile:
+          enum:
+          - BASELINE
+          - TARGET
+        binding:
+          $ref: '#/components/schemas/OriginalWorkflowBinding'
+      if:
+        properties:
+          contract_profile:
+            const: BASELINE
+      then:
+        properties:
+          binding:
+            not:
+              required:
+              - scope
+      else:
+        properties:
+          binding:
+            if:
+              properties:
+                purpose:
+                  const: DEBUG
+            then:
+              required:
+              - scope
+    ReleaseInputRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - phase
+      - task_id
+      - attempt_id
+      - run_id
+      - workflow_id
+      - version_id
+      - input_snapshot_ref
+      - execution_epoch
+      properties:
+        phase: &id007
+          const: INPUT_READ
+        task_id: &id008
+          $ref: '#/components/schemas/WorkflowRef'
+        attempt_id: &id009
+          $ref: '#/components/schemas/WorkflowRef'
+        run_id: &id010
+          $ref: '#/components/schemas/UUID'
+        workflow_id: &id011
+          $ref: '#/components/schemas/UUID'
+        version_id: &id012
+          $ref: '#/components/schemas/UUID'
+        input_snapshot_ref: &id013
+          $ref: '#/components/schemas/WorkflowRef'
+        execution_epoch: &id014
+          $ref: '#/components/schemas/WorkflowEpoch'
+    ReleaseInputResult:
+      type: object
+      required:
+      - phase
+      - task_id
+      - attempt_id
+      - run_id
+      - workflow_id
+      - version_id
+      - input_snapshot_ref
+      - execution_epoch
+      - purpose
+      - definition_digest
+      - manifest_digest
+      - input_values
+      - material_refs
+      properties:
+        phase: *id007
+        task_id: *id008
+        attempt_id: *id009
+        run_id: *id010
+        workflow_id: *id011
+        version_id: *id012
+        input_snapshot_ref: *id013
+        execution_epoch: *id014
+        purpose:
+          const: RELEASE
+        definition_digest:
+          $ref: '#/components/schemas/Digest'
+        manifest_digest:
+          $ref: '#/components/schemas/Digest'
+        input_values:
+          type: object
+        material_refs:
+          type: array
+          uniqueItems: true
+          maxItems: 0
+          items:
+            $ref: '#/components/schemas/MaterialRef'
+      not:
+        required:
+        - scope
+    DispatchFactAuthorizationRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - phase
+      - task_id
+      - attempt_id
+      - reader_subject_ref
+      dependentRequired:
+        run_id: [command_kind, decision_ref]
+        command_kind: [run_id, decision_ref]
+        decision_ref: [run_id, command_kind]
+      properties:
+        phase: &id015
+          const: DISPATCH_FACT_READ
+        task_id: &id016
+          $ref: '#/components/schemas/WorkflowRef'
+        attempt_id: &id017
+          $ref: '#/components/schemas/WorkflowRef'
+        reader_subject_ref: &id018
+          $ref: '#/components/schemas/WorkflowRef'
+        run_id: {$ref: '#/components/schemas/UUID'}
+        command_kind: {enum: [CANCEL, RESUME]}
+        decision_ref: {$ref: '#/components/schemas/WorkflowRef'}
+    DispatchFactAuthorizationResult:
+      type: object
+      allOf:
+      - $ref: '#/components/schemas/ProfiledWorkflowBinding'
+      required:
+      - phase
+      - task_id
+      - attempt_id
+      - reader_subject_ref
+      - binding
+      - contract_profile
+      - policy_revision
+      - checked_at
+      - expires_at
+      dependentRequired:
+        run_id: [command_kind, decision_ref]
+        command_kind: [run_id, decision_ref]
+        decision_ref: [run_id, command_kind]
+        writes_drained_at: [reconciliation_closed_at]
+        reconciliation_closed_at: [writes_drained_at]
+        write_closed_at: [write_expires_upper_at]
+        write_expires_upper_at: [write_closed_at]
+      properties:
+        phase: *id015
+        task_id: *id016
+        attempt_id: *id017
+        reader_subject_ref: *id018
+        run_id: {$ref: '#/components/schemas/UUID'}
+        command_kind: {enum: [CANCEL, RESUME]}
+        decision_ref: {$ref: '#/components/schemas/WorkflowRef'}
+        binding:
+          $ref: '#/components/schemas/OriginalWorkflowBinding'
+        contract_profile:
+          enum:
+          - BASELINE
+          - TARGET
+        policy_revision:
+          $ref: '#/components/schemas/WorkflowRef'
+        checked_at:
+          $ref: '#/components/schemas/Instant'
+        expires_at:
+          $ref: '#/components/schemas/Instant'
+        write_closed_at:
+          $ref: '#/components/schemas/Instant'
+          description: W1 待签。原查询范围永久停止新签发的时刻，不晚于 checked_at；不证明已排空。
+        write_expires_upper_at:
+          $ref: '#/components/schemas/Instant'
+          description: 同范围全部已签写入证据的最大有效期，无证据时取 write_closed_at。两项必须成对，决定级不得代替尝试级。
+        writes_drained_at:
+          $ref: '#/components/schemas/Instant'
+          description: 任务中心确认该尝试全部写入窗口结束的权威时刻，不是最后一次请求时间。
+        reconciliation_closed_at:
+          $ref: '#/components/schemas/Instant'
+          description: 人工结案不改变对账状态。排空后逐项核实全部原事实并持久对账，才可不可逆关闭；未决时不回显时间对。writes_drained_at <= reconciliation_closed_at <= checked_at。缺任一项不得清理。
+      additionalProperties: false
+    VersionExecutionReadRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - phase
+      - read_kind
+      - task_id
+      - attempt_id
+      - run_id
+      - execution_epoch
+      - workflow_id
+      - version_id
+      - engine_subject_ref
+      properties:
+        phase: &id019
+          const: EXECUTION_READ
+        read_kind: &id020
+          const: VERSION
+        task_id: &id021
+          $ref: '#/components/schemas/WorkflowRef'
+        attempt_id: &id022
+          $ref: '#/components/schemas/WorkflowRef'
+        run_id: &id023
+          $ref: '#/components/schemas/UUID'
+        execution_epoch: &id024
+          $ref: '#/components/schemas/WorkflowEpoch'
+        workflow_id: &id025
+          $ref: '#/components/schemas/UUID'
+        version_id: &id026
+          $ref: '#/components/schemas/UUID'
+        engine_subject_ref: &id027
+          $ref: '#/components/schemas/WorkflowRef'
+      not:
+        required:
+        - dispatch_grant_ref
+    VersionExecutionReadResult:
+      type: object
+      allOf:
+      - $ref: '#/components/schemas/ProfiledWorkflowBinding'
+      required:
+      - phase
+      - read_kind
+      - task_id
+      - attempt_id
+      - run_id
+      - execution_epoch
+      - workflow_id
+      - version_id
+      - engine_subject_ref
+      - binding
+      - contract_profile
+      - policy_revision
+      - checked_at
+      - expires_at
+      properties:
+        phase: *id019
+        read_kind: *id020
+        task_id: *id021
+        attempt_id: *id022
+        run_id: *id023
+        execution_epoch: *id024
+        workflow_id: *id025
+        version_id: *id026
+        engine_subject_ref: *id027
+        binding:
+          $ref: '#/components/schemas/OriginalWorkflowBinding'
+        contract_profile:
+          enum:
+          - BASELINE
+          - TARGET
+        policy_revision:
+          $ref: '#/components/schemas/WorkflowRef'
+        checked_at:
+          $ref: '#/components/schemas/Instant'
+        expires_at:
+          $ref: '#/components/schemas/Instant'
+      not:
+        required:
+        - dispatch_grant_ref
+    CommandDecisionFields:
+      type: object
+      required:
+      - phase
+      - kind
+      - decision_ref
+      - command_key
+      - command_subject_ref
+      - task_id
+      - attempt_id
+      - run_id
+      - expected_execution_epoch
+      properties:
+        phase:
+          const: COMMAND_DECISION_VERIFY
+        kind:
+          enum:
+          - CANCEL
+          - RESUME
+        decision_ref:
+          $ref: '#/components/schemas/WorkflowRef'
+        command_key:
+          $ref: '#/components/schemas/WorkflowRef'
+        command_subject_ref:
+          $ref: '#/components/schemas/WorkflowRef'
+        task_id:
+          $ref: '#/components/schemas/WorkflowRef'
+        attempt_id:
+          $ref: '#/components/schemas/WorkflowRef'
+        run_id:
+          $ref: '#/components/schemas/UUID'
+        expected_execution_epoch:
+          $ref: '#/components/schemas/WorkflowEpoch'
+        checkpoint_id:
+          $ref: '#/components/schemas/UUID'
+      if:
+        properties:
+          kind:
+            const: RESUME
+      then:
+        required:
+        - checkpoint_id
+      else:
+        not:
+          required:
+          - checkpoint_id
+    CommandDecisionRequest:
+      allOf:
+      - $ref: '#/components/schemas/CommandDecisionFields'
+      unevaluatedProperties: false
+    CommandDecisionEvidence:
+      description: 正向证据只读；消费事实由 Engine 原命令事务持久化。不可逆提交严格早于 expires_at。
+      allOf:
+      - $ref: '#/components/schemas/CommandDecisionFields'
+      required:
+      - policy_revision
+      - checked_at
+      - expires_at
+      properties:
+        policy_revision:
+          $ref: '#/components/schemas/WorkflowRef'
+        checked_at:
+          $ref: '#/components/schemas/Instant'
+        expires_at:
+          $ref: '#/components/schemas/Instant'
+      unevaluatedProperties: false
+    WorkflowRuntimeAuthorization:
+      properties: &id028
+        task_id:
+          $ref: '#/components/schemas/WorkflowRef'
+        attempt_id:
+          $ref: '#/components/schemas/WorkflowRef'
+        input_snapshot_ref:
+          $ref: '#/components/schemas/WorkflowRef'
+        dispatch_grant_ref:
+          $ref: '#/components/schemas/WorkflowRef'
+        budget_ref:
+          $ref: '#/components/schemas/WorkflowRef'
+        release_ref:
+          $ref: '#/components/schemas/WorkflowRef'
+        execution_epoch:
+          $ref: '#/components/schemas/WorkflowEpoch'
+        authorization_ref:
+          $ref: '#/components/schemas/WorkflowRef'
+        invocation_id:
+          $ref: '#/components/schemas/WorkflowRef'
+        resource_version_ref:
+          $ref: '#/components/schemas/WorkflowRef'
+        action:
+          $ref: '#/components/schemas/WorkflowRef'
+        tool_ref:
+          $ref: '#/components/schemas/WorkflowRef'
+        engine_subject_ref:
+          $ref: '#/components/schemas/WorkflowRef'
+        execution_subject_ref:
+          $ref: '#/components/schemas/WorkflowRef'
+      oneOf:
+      - $ref: '#/components/schemas/CommandDecisionRequest'
+      - $ref: '#/components/schemas/DispatchFactAuthorizationRequest'
+      - $ref: '#/components/schemas/VersionExecutionReadRequest'
+      - type: object
+        additionalProperties: false
+        required:
+        - phase
+        - task_id
+        - attempt_id
+        - workflow_id
+        - version_id
+        - input_snapshot_ref
+        - definition_digest
+        - manifest_digest
+        - purpose
+        - dispatch_grant_ref
+        - deadline_at
+        properties:
+          phase:
+            type: string
+            const: DISPATCH
+          task_id:
+            $ref: '#/components/schemas/WorkflowRef'
+          attempt_id:
+            $ref: '#/components/schemas/WorkflowRef'
+          workflow_id:
+            $ref: '#/components/schemas/UUID'
+          version_id:
+            $ref: '#/components/schemas/UUID'
+          input_snapshot_ref:
+            $ref: '#/components/schemas/WorkflowRef'
+          definition_digest:
+            $ref: '#/components/schemas/Digest'
+          manifest_digest:
+            $ref: '#/components/schemas/Digest'
+          purpose:
+            type: string
+            enum:
+            - DEBUG
+            - RELEASE
+          dispatch_grant_ref:
+            $ref: '#/components/schemas/WorkflowRef'
+          deadline_at:
+            $ref: '#/components/schemas/Instant'
+          budget_ref:
+            $ref: '#/components/schemas/WorkflowRef'
+          release_ref:
+            $ref: '#/components/schemas/WorkflowRef'
+          scope:
+            $ref: '#/components/schemas/DebugScope'
+        if:
+          properties:
+            purpose:
+              const: RELEASE
+        then:
+          required:
+          - release_ref
+          not:
+            required:
+            - scope
+        else:
+          not:
+            required:
+            - release_ref
+      - type: object
+        additionalProperties: false
+        required:
+        - phase
+        - dispatch_grant_ref
+        - workflow_id
+        - version_id
+        - engine_subject_ref
+        properties:
+          phase:
+            type: string
+            const: VERSION_READ
+          dispatch_grant_ref:
+            $ref: '#/components/schemas/Ref'
+          workflow_id:
+            $ref: '#/components/schemas/UUID'
+          version_id:
+            $ref: '#/components/schemas/UUID'
+          engine_subject_ref:
+            $ref: '#/components/schemas/Ref'
+      - type: object
+        additionalProperties: false
+        required:
+        - phase
+        - authorization_ref
+        - task_id
+        - attempt_id
+        - run_id
+        - node_execution_id
+        - execution_epoch
+        - version_id
+        - invocation_id
+        - resource_version_ref
+        - action
+        properties:
+          phase:
+            type: string
+            const: ISSUE
+          authorization_ref:
+            $ref: '#/components/schemas/Ref'
+          task_id:
+            $ref: '#/components/schemas/Ref'
+          attempt_id:
+            $ref: '#/components/schemas/Ref'
+          run_id:
+            $ref: '#/components/schemas/UUID'
+          node_execution_id:
+            $ref: '#/components/schemas/UUID'
+          execution_epoch:
+            $ref: '#/components/schemas/Epoch'
+          version_id:
+            $ref: '#/components/schemas/UUID'
+          invocation_id:
+            $ref: '#/components/schemas/Ref'
+          resource_version_ref:
+            $ref: '#/components/schemas/Ref'
+          action:
+            type: string
+            minLength: 1
+            maxLength: 256
+          tool_ref:
+            $ref: '#/components/schemas/Ref'
+      - type: object
+        additionalProperties: false
+        required:
+        - phase
+        - authorization_ref
+        - task_id
+        - attempt_id
+        - run_id
+        - node_execution_id
+        - execution_epoch
+        - version_id
+        - invocation_id
+        - resource_version_ref
+        - action
+        - delegation_ref
+        properties:
+          phase:
+            type: string
+            const: EXCHANGE
+          authorization_ref:
+            $ref: '#/components/schemas/Ref'
+          task_id:
+            $ref: '#/components/schemas/Ref'
+          attempt_id:
+            $ref: '#/components/schemas/Ref'
+          run_id:
+            $ref: '#/components/schemas/UUID'
+          node_execution_id:
+            $ref: '#/components/schemas/UUID'
+          execution_epoch:
+            $ref: '#/components/schemas/Epoch'
+          version_id:
+            $ref: '#/components/schemas/UUID'
+          invocation_id:
+            $ref: '#/components/schemas/Ref'
+          resource_version_ref:
+            $ref: '#/components/schemas/Ref'
+          action:
+            type: string
+            minLength: 1
+            maxLength: 256
+          tool_ref:
+            $ref: '#/components/schemas/Ref'
+          delegation_ref:
+            $ref: '#/components/schemas/Ref'
+      - type: object
+        additionalProperties: false
+        required:
+        - phase
+        - authorization_ref
+        - task_id
+        - attempt_id
+        - run_id
+        - node_execution_id
+        - execution_epoch
+        - version_id
+        - invocation_id
+        - resource_version_ref
+        - action
+        - delegation_ref
+        - credential_id
+        properties:
+          phase:
+            type: string
+            const: VERIFY
+          authorization_ref:
+            $ref: '#/components/schemas/Ref'
+          task_id:
+            $ref: '#/components/schemas/Ref'
+          attempt_id:
+            $ref: '#/components/schemas/Ref'
+          run_id:
+            $ref: '#/components/schemas/UUID'
+          node_execution_id:
+            $ref: '#/components/schemas/UUID'
+          execution_epoch:
+            $ref: '#/components/schemas/Epoch'
+          version_id:
+            $ref: '#/components/schemas/UUID'
+          invocation_id:
+            $ref: '#/components/schemas/Ref'
+          resource_version_ref:
+            $ref: '#/components/schemas/Ref'
+          action:
+            type: string
+            minLength: 1
+            maxLength: 256
+          tool_ref:
+            $ref: '#/components/schemas/Ref'
+          delegation_ref:
+            $ref: '#/components/schemas/Ref'
+          credential_id:
+            $ref: '#/components/schemas/Ref'
+    WorkflowRuntimeEvidence:
+      properties: *id028
+      if: {anyOf: [{required: [reconciliation_closed_at]}, {required: [writes_drained_at]}]}
+      then: {properties: {phase: {const: DISPATCH_FACT_READ}}}
+      oneOf:
+      - $ref: '#/components/schemas/CommandDecisionEvidence'
+      - $ref: '#/components/schemas/DispatchFactAuthorizationResult'
+      - $ref: '#/components/schemas/VersionExecutionReadResult'
+      - type: object
+        additionalProperties: false
+        required:
+        - phase
+        - task_id
+        - attempt_id
+        - policy_revision
+        - checked_at
+        - workflow_id
+        - version_id
+        - input_snapshot_ref
+        - dispatch_grant_ref
+        - definition_digest
+        - manifest_digest
+        - purpose
+        - deadline_at
+        - expires_at
+        - contract_profile
+        properties:
+          contract_profile:
+            enum:
+            - BASELINE
+            - TARGET
+          phase:
+            type: string
+            const: DISPATCH
+          task_id:
+            $ref: '#/components/schemas/WorkflowRef'
+          attempt_id:
+            $ref: '#/components/schemas/WorkflowRef'
+          policy_revision:
+            $ref: '#/components/schemas/WorkflowRef'
+          checked_at:
+            $ref: '#/components/schemas/Instant'
+          workflow_id:
+            $ref: '#/components/schemas/UUID'
+          version_id:
+            $ref: '#/components/schemas/UUID'
+          input_snapshot_ref:
+            $ref: '#/components/schemas/WorkflowRef'
+          dispatch_grant_ref:
+            $ref: '#/components/schemas/WorkflowRef'
+          definition_digest:
+            $ref: '#/components/schemas/Digest'
+          manifest_digest:
+            $ref: '#/components/schemas/Digest'
+          purpose:
+            type: string
+            enum:
+            - DEBUG
+            - RELEASE
+          deadline_at:
+            $ref: '#/components/schemas/Instant'
+          expires_at:
+            $ref: '#/components/schemas/Instant'
+          budget_ref:
+            $ref: '#/components/schemas/WorkflowRef'
+          release_ref:
+            $ref: '#/components/schemas/WorkflowRef'
+          scope:
+            $ref: '#/components/schemas/DebugScope'
+        if:
+          properties:
+            purpose:
+              const: RELEASE
+        then:
+          required:
+          - release_ref
+          not:
+            required:
+            - scope
+        else:
+          not:
+            required:
+            - release_ref
+          if:
+            properties:
+              contract_profile:
+                const: TARGET
+          then:
+            required:
+            - scope
+          else:
+            not:
+              required:
+              - scope
+      - type: object
+        additionalProperties: false
+        required:
+        - phase
+        - dispatch_grant_ref
+        - workflow_id
+        - version_id
+        - engine_subject_ref
+        - task_id
+        - attempt_id
+        - policy_revision
+        - checked_at
+        - definition_digest
+        - manifest_digest
+        - purpose
+        - expires_at
+        properties:
+          phase:
+            type: string
+            const: VERSION_READ
+          dispatch_grant_ref:
+            $ref: '#/components/schemas/Ref'
+          workflow_id:
+            $ref: '#/components/schemas/UUID'
+          version_id:
+            $ref: '#/components/schemas/UUID'
+          engine_subject_ref:
+            $ref: '#/components/schemas/Ref'
+          task_id:
+            $ref: '#/components/schemas/Ref'
+          attempt_id:
+            $ref: '#/components/schemas/Ref'
+          policy_revision:
+            $ref: '#/components/schemas/Ref'
+          checked_at:
+            $ref: '#/components/schemas/Instant'
+          definition_digest:
+            $ref: '#/components/schemas/Digest'
+          manifest_digest:
+            $ref: '#/components/schemas/Digest'
+          purpose:
+            type: string
+            enum:
+            - DEBUG
+            - RELEASE
+          expires_at:
+            $ref: '#/components/schemas/Instant'
+      - type: object
+        additionalProperties: false
+        required:
+        - phase
+        - task_id
+        - attempt_id
+        - run_id
+        - node_execution_id
+        - execution_epoch
+        - version_id
+        - invocation_id
+        - resource_version_ref
+        - action
+        - policy_revision
+        - checked_at
+        - employee_id
+        - environment_ref
+        - execution_subject_ref
+        properties:
+          phase:
+            type: string
+            const: ISSUE
+          task_id:
+            $ref: '#/components/schemas/Ref'
+          attempt_id:
+            $ref: '#/components/schemas/Ref'
+          run_id:
+            $ref: '#/components/schemas/UUID'
+          node_execution_id:
+            $ref: '#/components/schemas/UUID'
+          execution_epoch:
+            $ref: '#/components/schemas/Epoch'
+          version_id:
+            $ref: '#/components/schemas/UUID'
+          invocation_id:
+            $ref: '#/components/schemas/Ref'
+          resource_version_ref:
+            $ref: '#/components/schemas/Ref'
+          action:
+            type: string
+            minLength: 1
+            maxLength: 256
+          tool_ref:
+            $ref: '#/components/schemas/Ref'
+          policy_revision:
+            $ref: '#/components/schemas/Ref'
+          checked_at:
+            $ref: '#/components/schemas/Instant'
+          employee_id:
+            $ref: '#/components/schemas/Ref'
+          environment_ref:
+            $ref: '#/components/schemas/Ref'
+          execution_subject_ref:
+            $ref: '#/components/schemas/Ref'
+      - type: object
+        additionalProperties: false
+        required:
+        - phase
+        - task_id
+        - attempt_id
+        - run_id
+        - node_execution_id
+        - execution_epoch
+        - version_id
+        - invocation_id
+        - resource_version_ref
+        - action
+        - policy_revision
+        - checked_at
+        - employee_id
+        - environment_ref
+        - execution_subject_ref
+        properties:
+          phase:
+            type: string
+            const: EXCHANGE
+          task_id:
+            $ref: '#/components/schemas/Ref'
+          attempt_id:
+            $ref: '#/components/schemas/Ref'
+          run_id:
+            $ref: '#/components/schemas/UUID'
+          node_execution_id:
+            $ref: '#/components/schemas/UUID'
+          execution_epoch:
+            $ref: '#/components/schemas/Epoch'
+          version_id:
+            $ref: '#/components/schemas/UUID'
+          invocation_id:
+            $ref: '#/components/schemas/Ref'
+          resource_version_ref:
+            $ref: '#/components/schemas/Ref'
+          action:
+            type: string
+            minLength: 1
+            maxLength: 256
+          tool_ref:
+            $ref: '#/components/schemas/Ref'
+          policy_revision:
+            $ref: '#/components/schemas/Ref'
+          checked_at:
+            $ref: '#/components/schemas/Instant'
+          employee_id:
+            $ref: '#/components/schemas/Ref'
+          environment_ref:
+            $ref: '#/components/schemas/Ref'
+          execution_subject_ref:
+            $ref: '#/components/schemas/Ref'
+      - type: object
+        additionalProperties: false
+        required:
+        - phase
+        - task_id
+        - attempt_id
+        - run_id
+        - node_execution_id
+        - execution_epoch
+        - version_id
+        - invocation_id
+        - resource_version_ref
+        - action
+        - policy_revision
+        - checked_at
+        - employee_id
+        - environment_ref
+        - execution_subject_ref
+        properties:
+          phase:
+            type: string
+            const: VERIFY
+          task_id:
+            $ref: '#/components/schemas/Ref'
+          attempt_id:
+            $ref: '#/components/schemas/Ref'
+          run_id:
+            $ref: '#/components/schemas/UUID'
+          node_execution_id:
+            $ref: '#/components/schemas/UUID'
+          execution_epoch:
+            $ref: '#/components/schemas/Epoch'
+          version_id:
+            $ref: '#/components/schemas/UUID'
+          invocation_id:
+            $ref: '#/components/schemas/Ref'
+          resource_version_ref:
+            $ref: '#/components/schemas/Ref'
+          action:
+            type: string
+            minLength: 1
+            maxLength: 256
+          tool_ref:
+            $ref: '#/components/schemas/Ref'
+          policy_revision:
+            $ref: '#/components/schemas/Ref'
+          checked_at:
+            $ref: '#/components/schemas/Instant'
+          employee_id:
+            $ref: '#/components/schemas/Ref'
+          environment_ref:
+            $ref: '#/components/schemas/Ref'
+          execution_subject_ref:
+            $ref: '#/components/schemas/Ref'
+    AdmissionOutcome:
+      type: object
+      additionalProperties: false
+      required:
+      - workflow_id
+      - admission_id
+      - evidence_ref
+      - environment_ref
+      - employee_id
+      - version_id
+      - scope
+      - outcome
+      properties:
+        workflow_id:
+          $ref: '#/components/schemas/UUID'
+        admission_id:
+          $ref: '#/components/schemas/UUID'
+        evidence_ref:
+          $ref: '#/components/schemas/Ref'
+        environment_ref:
+          $ref: '#/components/schemas/Ref'
+        employee_id:
+          $ref: '#/components/schemas/Ref'
+          description: 持久受理意图中的原发起员工；不得由关闭请求自报。
+        version_id:
+          $ref: '#/components/schemas/UUID'
+        scope:
+          $ref: '#/components/schemas/DebugScope'
+        outcome:
+          type: string
+          enum:
+          - TASK_TERMINAL
+          - PERMANENTLY_REJECTED
+    DebugInputSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+      - phase
+      - task_id
+      - attempt_id
+      - workflow_id
+      - version_id
+      - input_snapshot_ref
+      - run_id
+      - execution_epoch
+      - definition_digest
+      - manifest_digest
+      - contract_profile
+      - input_values
+      if:
+        properties:
+          contract_profile:
+            const: TARGET
+      then:
+        required:
+        - scope
+      else:
+        not:
+          required:
+          - scope
+      properties:
+        run_id:
+          $ref: '#/components/schemas/UUID'
+        execution_epoch:
+          $ref: '#/components/schemas/WorkflowEpoch'
+        definition_digest:
+          $ref: '#/components/schemas/Digest'
+        manifest_digest:
+          $ref: '#/components/schemas/Digest'
+        contract_profile:
+          enum:
+          - BASELINE
+          - TARGET
+        phase:
+          type: string
+          const: INPUT_READ
+        task_id:
+          $ref: '#/components/schemas/Ref'
+        attempt_id:
+          $ref: '#/components/schemas/Ref'
+        workflow_id:
+          $ref: '#/components/schemas/UUID'
+        version_id:
+          $ref: '#/components/schemas/UUID'
+        input_snapshot_ref:
+          $ref: '#/components/schemas/Ref'
+        scope:
+          $ref: '#/components/schemas/DebugScope'
+        input_values:
+          type: object
+    InputIdentityPeerRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - input_bearer
+      - certificate_thumbprint
+      properties:
+        input_bearer:
+          type: string
+          minLength: 43
+          maxLength: 43
+          writeOnly: true
+          pattern: ^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$
+        certificate_thumbprint:
+          type: string
+          minLength: 64
+          maxLength: 64
+          pattern: ^[0-9a-f]{64}$
+    InputIdentityPeer200:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: integer
+          const: 0
+        message:
+          type: string
+        data:
+          type: object
+          required:
+          - tenant_id
+          - environment_ref
+          - engine_ref
+          - audience
+          - certificate_thumbprint
+          - expires_at
+          properties:
+            tenant_id:
+              type: string
+              minLength: 1
+              maxLength: 128
+              pattern: ^[A-Za-z0-9_.:-]+$
+            environment_ref:
+              type: string
+              minLength: 1
+              maxLength: 128
+              pattern: ^[A-Za-z0-9_.:-]+$
+            engine_ref:
+              type: string
+              minLength: 1
+              maxLength: 128
+              pattern: ^[A-Za-z0-9_.:-]+$
+            audience:
+              type: string
+              minLength: 1
+              maxLength: 128
+              pattern: ^[A-Za-z0-9_.:-]+$
+            certificate_thumbprint:
+              type: string
+              minLength: 64
+              maxLength: 64
+              pattern: ^[0-9a-f]{64}$
+            expires_at:
+              type: string
+              format: date-time
+              pattern: (Z|\+00:00)$
+          additionalProperties: false
+    InputIdentityPeer400:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: integer
+          const: 400001
+        message:
+          type: string
+        data:
+          type: 'null'
+    InputIdentityPeer403:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: integer
+          const: 403001
+        message:
+          type: string
+        data:
+          type: 'null'
+    InputIdentityPeer503:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: integer
+          const: 503002
+        message:
+          type: string
+        data:
+          type: 'null'
+
+x-w1-joint-review:
+  status: candidate-not-enabled
+  sourceSection: 任务协调 API §5.0.3、Engine API §4.9.1a
+  activePathUnchanged: true
+  reviewOperation:
+    method: POST
+    path: /internal/v1/workflow-runtime-authorizations
+    phases:
+    - phase: ARTIFACT_WRITE_VERIFY
+      request:
+        type: object
+        required:
+        - phase
+        - write_phase
+        - task_id
+        - attempt_id
+        - run_id
+        - execution_epoch
+        - lease_owner_ref
+        - input_snapshot_ref
+        - workflow_id
+        - workflow_version_id
+        - definition_digest
+        - dependency_manifest_digest
+        - manifest_digest
+        - result_write_digest
+        - submission_key
+        - commit_key
+        - purpose
+        properties:
+          phase:
+            const: ARTIFACT_WRITE_VERIFY
+          write_phase:
+            type: string
+            enum:
+            - CREATE
+            - UPLOAD_PART
+            - COMMIT_ACCEPT
+            - COMMIT_FINAL
+          task_id:
+            type: string
+            minLength: 1
+          attempt_id:
+            type: string
+            minLength: 1
+          run_id:
+            type: string
+            format: uuid
+          execution_epoch:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+            description: 正 int64；边界另验
+          lease_owner_ref:
+            type: string
+            minLength: 1
+          input_snapshot_ref:
+            type: string
+            minLength: 1
+          workflow_id:
+            type: string
+            format: uuid
+          workflow_version_id:
+            type: string
+            format: uuid
+          definition_digest:
+            type: string
+            pattern: ^sha256:[0-9a-f]{64}$
+          dependency_manifest_digest:
+            type: string
+            pattern: ^sha256:[0-9a-f]{64}$
+          manifest_digest:
+            type: string
+            pattern: ^sha256:[0-9a-f]{64}$
+          result_write_digest:
+            type: string
+            pattern: ^sha256:[0-9a-f]{64}$
+          submission_key:
+            type: string
+            minLength: 1
+          commit_key:
+            type: string
+            minLength: 1
+          purpose:
+            const: RELEASE
+        additionalProperties: false
+      successData:
+        type: object
+        required:
+        - phase
+        - write_phase
+        - task_id
+        - attempt_id
+        - run_id
+        - execution_epoch
+        - lease_owner_ref
+        - input_snapshot_ref
+        - workflow_id
+        - workflow_version_id
+        - definition_digest
+        - dependency_manifest_digest
+        - manifest_digest
+        - result_write_digest
+        - submission_key
+        - commit_key
+        - purpose
+        - policy_revision
+        - checked_at
+        - expires_at
+        properties:
+          phase:
+            const: ARTIFACT_WRITE_VERIFY
+          write_phase:
+            type: string
+            enum:
+            - CREATE
+            - UPLOAD_PART
+            - COMMIT_ACCEPT
+            - COMMIT_FINAL
+          task_id:
+            type: string
+            minLength: 1
+          attempt_id:
+            type: string
+            minLength: 1
+          run_id:
+            type: string
+            format: uuid
+          execution_epoch:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+            description: 正 int64；边界另验
+          lease_owner_ref:
+            type: string
+            minLength: 1
+          input_snapshot_ref:
+            type: string
+            minLength: 1
+          workflow_id:
+            type: string
+            format: uuid
+          workflow_version_id:
+            type: string
+            format: uuid
+          definition_digest:
+            type: string
+            pattern: ^sha256:[0-9a-f]{64}$
+          dependency_manifest_digest:
+            type: string
+            pattern: ^sha256:[0-9a-f]{64}$
+          manifest_digest:
+            type: string
+            pattern: ^sha256:[0-9a-f]{64}$
+          result_write_digest:
+            type: string
+            pattern: ^sha256:[0-9a-f]{64}$
+          submission_key:
+            type: string
+            minLength: 1
+          commit_key:
+            type: string
+            minLength: 1
+          purpose:
+            const: RELEASE
+          policy_revision:
+            type: string
+            minLength: 1
+          checked_at:
+            type: string
+            format: date-time
+            pattern: Z$
+          expires_at:
+            type: string
+            format: date-time
+            pattern: Z$
+        additionalProperties: false
+    - phase: ARTIFACT_STOP_DECISION_READ
+      request:
+        type: object
+        required:
+        - phase
+        - task_id
+        - attempt_id
+        - run_id
+        - epoch
+        - purpose
+        - submission_key
+        - commit_key
+        properties:
+          phase:
+            const: ARTIFACT_STOP_DECISION_READ
+          task_id:
+            type: string
+            minLength: 1
+          attempt_id:
+            type: string
+            minLength: 1
+          run_id:
+            type: string
+            format: uuid
+          epoch:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+            description: 正 int64；边界另验
+          purpose:
+            type: string
+            enum:
+            - DEBUG
+            - RELEASE
+          submission_key:
+            type: string
+            minLength: 1
+          commit_key:
+            type: string
+            minLength: 1
+        additionalProperties: false
+      successData:
+        type: object
+        required:
+        - phase
+        - task_id
+        - attempt_id
+        - run_id
+        - epoch
+        - purpose
+        - submission_key
+        - commit_key
+        - stop_decision_ref
+        - policy_revision
+        - checked_at
+        - expires_at
+        properties:
+          phase:
+            const: ARTIFACT_STOP_DECISION_READ
+          task_id:
+            type: string
+            minLength: 1
+          attempt_id:
+            type: string
+            minLength: 1
+          run_id:
+            type: string
+            format: uuid
+          epoch:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+            description: 正 int64；边界另验
+          purpose:
+            type: string
+            enum:
+            - DEBUG
+            - RELEASE
+          submission_key:
+            type: string
+            minLength: 1
+          commit_key:
+            type: string
+            minLength: 1
+          stop_decision_ref:
+            type: string
+            minLength: 1
+          policy_revision:
+            type: string
+            minLength: 1
+          checked_at:
+            type: string
+            format: date-time
+            pattern: Z$
+          expires_at:
+            type: string
+            format: date-time
+            pattern: Z$
+        additionalProperties: false
+    - phase: ARTIFACT_STOP_DECISION_VERIFY
+      request:
+        type: object
+        required:
+        - phase
+        - task_id
+        - attempt_id
+        - run_id
+        - epoch
+        - purpose
+        - submission_key
+        - commit_key
+        - stop_decision_ref
+        properties:
+          phase:
+            const: ARTIFACT_STOP_DECISION_VERIFY
+          task_id:
+            type: string
+            minLength: 1
+          attempt_id:
+            type: string
+            minLength: 1
+          run_id:
+            type: string
+            format: uuid
+          epoch:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+            description: 正 int64；边界另验
+          purpose:
+            type: string
+            enum:
+            - DEBUG
+            - RELEASE
+          submission_key:
+            type: string
+            minLength: 1
+          commit_key:
+            type: string
+            minLength: 1
+          stop_decision_ref:
+            type: string
+            minLength: 1
+        additionalProperties: false
+      successData:
+        type: object
+        required:
+        - phase
+        - task_id
+        - attempt_id
+        - run_id
+        - epoch
+        - purpose
+        - submission_key
+        - commit_key
+        - stop_decision_ref
+        - policy_revision
+        - checked_at
+        - expires_at
+        properties:
+          phase:
+            const: ARTIFACT_STOP_DECISION_VERIFY
+          task_id:
+            type: string
+            minLength: 1
+          attempt_id:
+            type: string
+            minLength: 1
+          run_id:
+            type: string
+            format: uuid
+          epoch:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+            description: 正 int64；边界另验
+          purpose:
+            type: string
+            enum:
+            - DEBUG
+            - RELEASE
+          submission_key:
+            type: string
+            minLength: 1
+          commit_key:
+            type: string
+            minLength: 1
+          stop_decision_ref:
+            type: string
+            minLength: 1
+          policy_revision:
+            type: string
+            minLength: 1
+          checked_at:
+            type: string
+            format: date-time
+            pattern: Z$
+          expires_at:
+            type: string
+            format: date-time
+            pattern: Z$
+        additionalProperties: false
+    - phase: RECONCILIATION_POLICY_READ
+      request:
+        type: object
+        required:
+        - phase
+        - caller_workload_id
+        - task_id
+        - attempt_id
+        - run_id
+        - execution_epoch
+        - workflow_id
+        - version_id
+        properties:
+          phase:
+            const: RECONCILIATION_POLICY_READ
+          caller_workload_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+          task_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+          attempt_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+          run_id:
+            type: string
+            format: uuid
+          execution_epoch:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+            description: 正 int64；边界另验
+          workflow_id:
+            type: string
+            format: uuid
+          version_id:
+            type: string
+            format: uuid
+        additionalProperties: false
+      successData:
+        type: object
+        required:
+        - phase
+        - caller_workload_id
+        - task_id
+        - attempt_id
+        - run_id
+        - execution_epoch
+        - workflow_id
+        - version_id
+        - purpose
+        - definition_digest
+        - manifest_digest
+        - policy_revision
+        - checked_at
+        - expires_at
+        properties:
+          phase:
+            const: RECONCILIATION_POLICY_READ
+          caller_workload_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+          task_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+          attempt_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+          run_id:
+            type: string
+            format: uuid
+          execution_epoch:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+            description: 正 int64；边界另验
+          workflow_id:
+            type: string
+            format: uuid
+          version_id:
+            type: string
+            format: uuid
+          purpose:
+            type: string
+            enum:
+            - DEBUG
+            - RELEASE
+          definition_digest:
+            type: string
+            pattern: ^sha256:[0-9a-f]{64}$
+          manifest_digest:
+            type: string
+            pattern: ^sha256:[0-9a-f]{64}$
+          policy_revision:
+            type: string
+            minLength: 1
+          checked_at:
+            type: string
+            format: date-time
+            pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{6}Z$
+          expires_at:
+            type: string
+            format: date-time
+            pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{6}Z$
+        additionalProperties: false
+    - phase: RECONCILIATION_DECISION_READ
+      request:
+        type: object
+        required:
+        - phase
+        - task_id
+        - attempt_id
+        - run_id
+        - execution_epoch
+        properties:
+          phase:
+            const: RECONCILIATION_DECISION_READ
+          task_id:
+            type: string
+            minLength: 1
+          attempt_id:
+            type: string
+            minLength: 1
+          run_id:
+            type: string
+            format: uuid
+          execution_epoch:
+            type: string
+            pattern: ^[1-9][0-9]{0,18}$
+            description: 正 int64；边界另验
+        additionalProperties: false
+      successData:
+        oneOf:
+        - type: object
+          required:
+          - phase
+          - task_id
+          - attempt_id
+          - run_id
+          - execution_epoch
+          - expected_state
+          - decision_ref
+          - snapshot_ref
+          - snapshot_digest
+          - evidence_refs
+          - evidence_digest
+          - policy_revision
+          - checked_at
+          - expires_at
+          - outcome
+          - proof_epoch
+          - failure_code
+          properties:
+            phase:
+              const: RECONCILIATION_DECISION_READ
+            task_id:
+              type: string
+              minLength: 1
+            attempt_id:
+              type: string
+              minLength: 1
+            run_id:
+              type: string
+              format: uuid
+            execution_epoch:
+              type: string
+              pattern: ^[1-9][0-9]{0,18}$
+              description: 正 int64；边界另验
+            expected_state:
+              const: RECOVERY_REQUIRED
+            decision_ref:
+              type: string
+              minLength: 1
+            snapshot_ref:
+              type: string
+              minLength: 1
+            snapshot_digest:
+              type: string
+              pattern: ^sha256:[0-9a-f]{64}$
+            evidence_refs:
+              type: array
+              items:
+                type: object
+                required:
+                - kind
+                - ref
+                - digest
+                properties:
+                  kind:
+                    type: string
+                    enum:
+                    - MCP
+                    - POLICY
+                    - ARTIFACT_PROOF
+                    - ARTIFACT_CLOSURE
+                  ref:
+                    type: string
+                    minLength: 1
+                  digest:
+                    type: string
+                    pattern: ^sha256:[0-9a-f]{64}$
+                additionalProperties: false
+            evidence_digest:
+              type: string
+              pattern: ^sha256:[0-9a-f]{64}$
+            policy_revision:
+              type: string
+              minLength: 1
+            checked_at:
+              type: string
+              format: date-time
+              pattern: Z$
+            expires_at:
+              type: string
+              format: date-time
+              pattern: Z$
+            outcome:
+              const: CANCELLED
+            proof_epoch:
+              type: 'null'
+            failure_code:
+              type: 'null'
+          additionalProperties: false
+        - type: object
+          required:
+          - phase
+          - task_id
+          - attempt_id
+          - run_id
+          - execution_epoch
+          - expected_state
+          - decision_ref
+          - snapshot_ref
+          - snapshot_digest
+          - evidence_refs
+          - evidence_digest
+          - policy_revision
+          - checked_at
+          - expires_at
+          - outcome
+          - proof_epoch
+          - failure_code
+          properties:
+            phase:
+              const: RECONCILIATION_DECISION_READ
+            task_id:
+              type: string
+              minLength: 1
+            attempt_id:
+              type: string
+              minLength: 1
+            run_id:
+              type: string
+              format: uuid
+            execution_epoch:
+              type: string
+              pattern: ^[1-9][0-9]{0,18}$
+              description: 正 int64；边界另验
+            expected_state:
+              const: RECOVERY_REQUIRED
+            decision_ref:
+              type: string
+              minLength: 1
+            snapshot_ref:
+              type: string
+              minLength: 1
+            snapshot_digest:
+              type: string
+              pattern: ^sha256:[0-9a-f]{64}$
+            evidence_refs:
+              type: array
+              items:
+                type: object
+                required:
+                - kind
+                - ref
+                - digest
+                properties:
+                  kind:
+                    type: string
+                    enum:
+                    - MCP
+                    - POLICY
+                    - ARTIFACT_PROOF
+                    - ARTIFACT_CLOSURE
+                  ref:
+                    type: string
+                    minLength: 1
+                  digest:
+                    type: string
+                    pattern: ^sha256:[0-9a-f]{64}$
+                additionalProperties: false
+            evidence_digest:
+              type: string
+              pattern: ^sha256:[0-9a-f]{64}$
+            policy_revision:
+              type: string
+              minLength: 1
+            checked_at:
+              type: string
+              format: date-time
+              pattern: Z$
+            expires_at:
+              type: string
+              format: date-time
+              pattern: Z$
+            outcome:
+              const: FAILED
+            proof_epoch:
+              type: 'null'
+            failure_code:
+              type: integer
+              minimum: 1
+          additionalProperties: false
+        - type: object
+          required:
+          - phase
+          - task_id
+          - attempt_id
+          - run_id
+          - execution_epoch
+          - expected_state
+          - decision_ref
+          - snapshot_ref
+          - snapshot_digest
+          - evidence_refs
+          - evidence_digest
+          - policy_revision
+          - checked_at
+          - expires_at
+          - outcome
+          - proof_epoch
+          - failure_code
+          properties:
+            phase:
+              const: RECONCILIATION_DECISION_READ
+            task_id:
+              type: string
+              minLength: 1
+            attempt_id:
+              type: string
+              minLength: 1
+            run_id:
+              type: string
+              format: uuid
+            execution_epoch:
+              type: string
+              pattern: ^[1-9][0-9]{0,18}$
+              description: 正 int64；边界另验
+            expected_state:
+              const: RECOVERY_REQUIRED
+            decision_ref:
+              type: string
+              minLength: 1
+            snapshot_ref:
+              type: string
+              minLength: 1
+            snapshot_digest:
+              type: string
+              pattern: ^sha256:[0-9a-f]{64}$
+            evidence_refs:
+              type: array
+              items:
+                type: object
+                required:
+                - kind
+                - ref
+                - digest
+                properties:
+                  kind:
+                    type: string
+                    enum:
+                    - MCP
+                    - POLICY
+                    - ARTIFACT_PROOF
+                    - ARTIFACT_CLOSURE
+                  ref:
+                    type: string
+                    minLength: 1
+                  digest:
+                    type: string
+                    pattern: ^sha256:[0-9a-f]{64}$
+                additionalProperties: false
+            evidence_digest:
+              type: string
+              pattern: ^sha256:[0-9a-f]{64}$
+            policy_revision:
+              type: string
+              minLength: 1
+            checked_at:
+              type: string
+              format: date-time
+              pattern: Z$
+            expires_at:
+              type: string
+              format: date-time
+              pattern: Z$
+            outcome:
+              const: SUCCEEDED
+            proof_epoch:
+              type: string
+              pattern: ^[1-9][0-9]{0,18}$
+              description: 正 int64；边界另验
+            failure_code:
+              type: 'null'
+          additionalProperties: false

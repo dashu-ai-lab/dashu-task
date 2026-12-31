@@ -1,0 +1,3387 @@
+openapi: 3.1.0
+info:
+  title: 大树任务中心计划调度 API（评审候选）
+  version: 1.0.0-review
+  description: 继承计划调度 API 附件；未冻结实际受众配置，未注册路由。
+servers:
+- url: /internal/v1
+paths:
+  /schedule-plans:
+    post:
+      operationId: createSchedulePlan
+      description: 核验当前授权和生效目标；初始 DISABLED，generation=1，next_fire_at=null，不创建任务。首期仅 CRON；EVENT 字段是延期候选，不能在首期创建或启用。
+      parameters:
+      - &id004
+        name: traceparent
+        in: header
+        required: false
+        schema:
+          type: string
+        description: 可信上游合法上下文可接续；桌面、自报或无效上下文不作父链，由可信入口重建；不是权限或幂等依据
+      - &id006
+        name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_-]+$
+          example: demo-command-000001
+      responses:
+        '201':
+          description: 持久受理或返回当前获准事实；不是执行完成。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: &id001
+                type: string
+                minLength: 1
+                maxLength: 256
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            Location:
+              required: true
+              schema:
+                type: string
+                description: /internal/v1/schedule-plans/{plan_id}
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/CreatedSchedulePlan'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              example:
+                code: 0
+                message: success
+                data:
+                  plan_id: plan_id_01
+                  name: 示例名称
+                  kind: CRON
+                  cron: 0 9 * * *
+                  timezone: Asia/Shanghai
+                  event_rule_ref: null
+                  target_ref:
+                    id: target_ref_01
+                    version_id: v1
+                    digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                  input_ref:
+                    id: input_ref_01
+                    version_id: v1
+                    digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                  missed_policy: SKIP
+                  authorization_ref: authorization_ref_01
+                  state: DISABLED
+                  generation: 1
+                  next_fire_at: null
+        '400':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 400001
+                    - 400002
+                    - 400003
+                  message: &id002
+                    type: string
+                    minLength: 1
+                    maxLength: 4096
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '401':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            WWW-Authenticate:
+              required: true
+              schema: *id001
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '403':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 403001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '404':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 404001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '409':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 409001
+                    - 409002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '429':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 429001
+                    - 429002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '500':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 500001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '503':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 503001
+                    - 503002
+                    - 503003
+                    - 503004
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '504':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 504001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '405':
+          description: 方法不支持，无正文。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            Allow:
+              required: true
+              schema: *id001
+      security:
+      - planBff: []
+        workloadMTLS: []
+      x-permission-review-id: A01
+      x-permission-action-status: JOINT_REGISTRATION_REQUIRED
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  const: CRON
+                name: *id001
+                cron: *id001
+                timezone: *id001
+                target_ref: &id003
+                  $ref: '#/components/schemas/Ref'
+                input_ref: *id003
+                missed_policy: &id008
+                  type: string
+                  enum:
+                  - SKIP
+                  - FIRE_ONCE
+                authorization_ref: &id005
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  pattern: ^[A-Za-z0-9_.:-]+$
+              required:
+              - kind
+              - name
+              - cron
+              - timezone
+              - target_ref
+              - input_ref
+              - missed_policy
+              - authorization_ref
+              additionalProperties: false
+            example:
+              name: 示例名称
+              kind: CRON
+              target_ref:
+                id: target_ref_01
+                version_id: v1
+                digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              input_ref:
+                id: input_ref_01
+                version_id: v1
+                digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              missed_policy: SKIP
+              authorization_ref: authorization_ref_01
+              cron: 0 9 * * *
+              timezone: Asia/Shanghai
+    get:
+      operationId: listSchedulePlans
+      description: 按当前权限逐页读取。
+      parameters:
+      - name: state
+        in: query
+        required: false
+        schema: &id009
+          type: string
+          enum:
+          - ENABLED
+          - DISABLED
+      - &id011
+        name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+      - &id012
+        name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - *id004
+      responses:
+        '200':
+          description: 持久受理或返回当前获准事实；不是执行完成。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/SchedulePlanPage'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              example:
+                code: 0
+                message: success
+                data:
+                  items: []
+                  next_cursor: null
+        '400':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 400001
+                    - 400002
+                    - 400003
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '401':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            WWW-Authenticate:
+              required: true
+              schema: *id001
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '403':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 403001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '404':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 404001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '429':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 429001
+                    - 429002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '500':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 500001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '503':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 503001
+                    - 503002
+                    - 503003
+                    - 503004
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '504':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 504001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '405':
+          description: 方法不支持，无正文。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            Allow:
+              required: true
+              schema: *id001
+      security:
+      - planBff: []
+        workloadMTLS: []
+      x-permission-review-id: A02
+      x-permission-action-status: JOINT_REGISTRATION_REQUIRED
+  /schedule-plans/{plan_id}:
+    get:
+      operationId: getSchedulePlan
+      description: 读取当前修订。
+      parameters:
+      - name: plan_id
+        in: path
+        required: true
+        schema: *id005
+      - *id004
+      responses:
+        '200':
+          description: 持久受理或返回当前获准事实；不是执行完成。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            ETag:
+              required: true
+              schema: &id007
+                type: string
+                pattern: ^"[!#-~]+"$
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/SchedulePlan'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              example:
+                code: 0
+                message: success
+                data:
+                  plan_id: plan_id_01
+                  name: 示例名称
+                  kind: CRON
+                  cron: 0 9 * * *
+                  timezone: Asia/Shanghai
+                  event_rule_ref: null
+                  target_ref:
+                    id: target_ref_01
+                    version_id: v1
+                    digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                  input_ref:
+                    id: input_ref_01
+                    version_id: v1
+                    digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                  missed_policy: SKIP
+                  authorization_ref: authorization_ref_01
+                  state: DISABLED
+                  generation: 1
+                  next_fire_at: null
+        '400':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 400001
+                    - 400002
+                    - 400003
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '401':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            WWW-Authenticate:
+              required: true
+              schema: *id001
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '403':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 403001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '404':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 404001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '429':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 429001
+                    - 429002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '500':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 500001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '503':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 503001
+                    - 503002
+                    - 503003
+                    - 503004
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '504':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 504001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '405':
+          description: 方法不支持，无正文。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            Allow:
+              required: true
+              schema: *id001
+      security:
+      - planBff: []
+        workloadMTLS: []
+      x-permission-review-id: A03
+      x-permission-action-status: JOINT_REGISTRATION_REQUIRED
+    patch:
+      operationId: updateSchedulePlan
+      description: 首期只修改 CRON；核验原计划 kind 及合并后的触发条件，旧发生不复用。
+      parameters:
+      - name: plan_id
+        in: path
+        required: true
+        schema: *id005
+      - *id004
+      - *id006
+      - name: If-Match
+        in: header
+        required: true
+        schema: *id007
+      responses:
+        '200':
+          description: 持久受理或返回当前获准事实；不是执行完成。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            ETag:
+              required: true
+              schema: *id007
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/SchedulePlan'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              example:
+                code: 0
+                message: success
+                data:
+                  plan_id: plan_id_01
+                  name: 调整后的计划
+                  kind: CRON
+                  cron: 0 9 * * *
+                  timezone: Asia/Shanghai
+                  event_rule_ref: null
+                  target_ref:
+                    id: target_ref_01
+                    version_id: v1
+                    digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                  input_ref:
+                    id: input_ref_01
+                    version_id: v1
+                    digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                  missed_policy: SKIP
+                  authorization_ref: authorization_ref_01
+                  state: DISABLED
+                  generation: 2
+                  next_fire_at: null
+        '400':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 400001
+                    - 400002
+                    - 400003
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '401':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            WWW-Authenticate:
+              required: true
+              schema: *id001
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '403':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 403001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '404':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 404001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '409':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 409001
+                    - 409002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '412':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 412001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '429':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 429001
+                    - 429002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '500':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 500001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '503':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 503001
+                    - 503002
+                    - 503003
+                    - 503004
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '504':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 504001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '405':
+          description: 方法不支持，无正文。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            Allow:
+              required: true
+              schema: *id001
+      security:
+      - planBff: []
+        workloadMTLS: []
+      x-permission-review-id: A04
+      x-permission-action-status: JOINT_REGISTRATION_REQUIRED
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: *id001
+                cron: *id001
+                timezone: *id001
+                target_ref: *id003
+                input_ref: *id003
+                missed_policy: *id008
+                authorization_ref: *id005
+              required: []
+              additionalProperties: false
+              minProperties: 1
+            example:
+              name: 调整后的计划
+  /schedule-plans/{plan_id}/state-changes:
+    post:
+      operationId: changeSchedulePlanState
+      description: 首期仅启用 CRON；停用先提交则旧发生不得取得资格，资格先提交只归入原在途交接。停用后不重发旧代次，未知按原键查证，不取消已受理任务。
+      parameters:
+      - name: plan_id
+        in: path
+        required: true
+        schema: *id005
+      - *id004
+      - *id006
+      - name: If-Match
+        in: header
+        required: true
+        schema: *id007
+      responses:
+        '200':
+          description: 持久受理或返回当前获准事实；不是执行完成。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            ETag:
+              required: true
+              schema: *id007
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/SchedulePlan'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              example:
+                code: 0
+                message: success
+                data:
+                  plan_id: plan_id_01
+                  name: 示例名称
+                  kind: CRON
+                  cron: 0 9 * * *
+                  timezone: Asia/Shanghai
+                  event_rule_ref: null
+                  target_ref:
+                    id: target_ref_01
+                    version_id: v1
+                    digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                  input_ref:
+                    id: input_ref_01
+                    version_id: v1
+                    digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                  missed_policy: SKIP
+                  authorization_ref: authorization_ref_01
+                  state: DISABLED
+                  generation: 1
+                  next_fire_at: null
+        '400':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 400001
+                    - 400002
+                    - 400003
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '401':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            WWW-Authenticate:
+              required: true
+              schema: *id001
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '403':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 403001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '404':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 404001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '409':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 409001
+                    - 409002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '412':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 412001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '429':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 429001
+                    - 429002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '500':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 500001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '503':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 503001
+                    - 503002
+                    - 503003
+                    - 503004
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '504':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 504001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '405':
+          description: 方法不支持，无正文。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            Allow:
+              required: true
+              schema: *id001
+      security:
+      - planBff: []
+        workloadMTLS: []
+      x-permission-review-id: A05
+      x-permission-action-status: JOINT_REGISTRATION_REQUIRED
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                state: *id009
+                reason: *id002
+              required:
+              - state
+              - reason
+              additionalProperties: false
+            example:
+              state: DISABLED
+              reason: 评审示例说明
+  /schedule-plans/{plan_id}/occurrences:
+    get:
+      operationId: listScheduleOccurrences
+      description: 按发生时间分页；未知任务 ID 不代表未发生。
+      parameters:
+      - name: plan_id
+        in: path
+        required: true
+        schema: *id005
+      - name: from
+        in: query
+        required: true
+        schema: &id010
+          type: string
+          format: date-time
+          pattern: Z$
+      - name: to
+        in: query
+        required: true
+        schema: *id010
+      - *id011
+      - *id012
+      - *id004
+      responses:
+        '200':
+          description: 持久受理或返回当前获准事实；不是执行完成。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/OccurrencePage'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              example:
+                code: 0
+                message: success
+                data:
+                  items: []
+                  next_cursor: null
+        '400':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 400001
+                    - 400002
+                    - 400003
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '401':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            WWW-Authenticate:
+              required: true
+              schema: *id001
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '403':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 403001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '404':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 404001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '429':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 429001
+                    - 429002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '500':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 500001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '503':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 503001
+                    - 503002
+                    - 503003
+                    - 503004
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '504':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 504001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '405':
+          description: 方法不支持，无正文。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            Allow:
+              required: true
+              schema: *id001
+      security:
+      - planBff: []
+        workloadMTLS: []
+      - planOps: []
+        workloadMTLS: []
+      x-permission-review-id: A06
+      x-permission-action-status: JOINT_REGISTRATION_REQUIRED
+  /schedule-event-occurrences:
+    post:
+      operationId: recordScheduleEvent
+      description: 延期候选：首期不注册、不接收外部 EVENT。后续核对集成权威事件及当前匹配规则；按原事件唯一键去重。
+      parameters:
+      - *id004
+      - *id006
+      responses:
+        '200':
+          description: 持久受理或返回当前获准事实；不是执行完成。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/ScheduleOccurrenceAcceptance'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              example:
+                code: 0
+                message: success
+                data:
+                  event_id: event_id_01
+                  occurrences: []
+        '400':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 400001
+                    - 400002
+                    - 400003
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '401':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            WWW-Authenticate:
+              required: true
+              schema: *id001
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '403':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 403001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '404':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 404001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '409':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 409001
+                    - 409002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '429':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 429001
+                    - 429002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '500':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 500001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '503':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 503001
+                    - 503002
+                    - 503003
+                    - 503004
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '504':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 504001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '405':
+          description: 方法不支持，无正文。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            Allow:
+              required: true
+              schema: *id001
+      security:
+      - verifiedEventSource: []
+        workloadMTLS: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                connection_ref: *id005
+                event_id: *id005
+                event_rule_ref: *id005
+                event_digest:
+                  type: string
+                  pattern: ^sha256:[a-f0-9]{64}$
+                occurred_at: *id010
+              required:
+              - connection_ref
+              - event_id
+              - event_rule_ref
+              - event_digest
+              - occurred_at
+              additionalProperties: false
+            example:
+              connection_ref: connection_ref_01
+              event_id: event_id_01
+              event_rule_ref: event_rule_ref_01
+              event_digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              occurred_at: '2027-01-01T09:00:00Z'
+      x-task-availability: DEFERRED
+  /schedule-occurrences/{occurrence_id}/reconciliations:
+    post:
+      operationId: reconcileScheduleOccurrence
+      description: 只按原受理键查证，不新建发生或任务。
+      parameters:
+      - name: occurrence_id
+        in: path
+        required: true
+        schema: *id005
+      - *id004
+      - *id006
+      responses:
+        '200':
+          description: 持久受理或返回当前获准事实；不是执行完成。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/Occurrence'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              example:
+                code: 0
+                message: success
+                data:
+                  occurrence_id: occurrence_id_01
+                  plan_id: plan_id_01
+                  generation: 1
+                  scheduled_at: '2027-01-01T09:00:00Z'
+                  event_id: null
+                  state: UNKNOWN
+                  task_id: null
+                  operation_id: null
+        '400':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 400001
+                    - 400002
+                    - 400003
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '401':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            WWW-Authenticate:
+              required: true
+              schema: *id001
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '403':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 403001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '404':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 404001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '409':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 409001
+                    - 409002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '429':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 429001
+                    - 429002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '500':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 500001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '503':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 503001
+                    - 503002
+                    - 503003
+                    - 503004
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '504':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 504001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '405':
+          description: 方法不支持，无正文。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            Allow:
+              required: true
+              schema: *id001
+      security:
+      - planOps: []
+        workloadMTLS: []
+      - scheduleCoordinator: []
+        workloadMTLS: []
+      x-permission-review-id: A07
+      x-permission-action-status: JOINT_REGISTRATION_REQUIRED
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: *id002
+              required:
+              - reason
+              additionalProperties: false
+            example:
+              reason: 评审示例说明
+  /scheduled-task-acceptances:
+    post:
+      operationId: acceptScheduledTask
+      description: 进程内端口优先；核验原发生资格、业务委托、发布及额度。A08-R 待联签：Location 不授读权；跨宿主适配在原发生键只读查证及授权闭环确认前不挂载。
+      parameters:
+      - *id004
+      - *id006
+      responses:
+        '202':
+          description: 持久受理或返回当前获准事实；不是执行完成。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            Location:
+              required: true
+              schema:
+                type: string
+                description: /internal/v1/task-operations/{operation_id}
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/TaskAccepted'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              example:
+                code: 0
+                message: success
+                data:
+                  operation_id: operation_001
+                  status: ACCEPTED
+                  task_id: task_001
+        '400':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 400001
+                    - 400002
+                    - 400003
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '401':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            WWW-Authenticate:
+              required: true
+              schema: *id001
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '403':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 403001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '404':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 404001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '409':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 409001
+                    - 409002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '429':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 429001
+                    - 429002
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '500':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 500001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '503':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 503001
+                    - 503002
+                    - 503003
+                    - 503004
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '504':
+          description: 按公共约定读取平台错误码；依赖未知不伪造事实。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 504001
+                  message: *id002
+                  data:
+                    type: 'null'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+        '405':
+          description: 方法不支持，无正文。
+          headers:
+            X-Request-ID:
+              required: true
+              schema: *id001
+            Cache-Control:
+              required: true
+              schema:
+                const: no-store
+            Allow:
+              required: true
+              schema: *id001
+      security:
+      - scheduleCoordinator: []
+        workloadMTLS: []
+      x-permission-review-id: A08
+      x-permission-action-status: JOINT_REGISTRATION_REQUIRED
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                plan_id: *id005
+                generation: &id013
+                  type: integer
+                  minimum: 1
+                  maximum: 9007199254740991
+                occurrence_id: *id005
+                occurrence_key: *id005
+                target_ref: *id003
+                input_ref: *id003
+                authorization_ref: *id005
+              required:
+              - plan_id
+              - generation
+              - occurrence_id
+              - occurrence_key
+              - target_ref
+              - input_ref
+              - authorization_ref
+              additionalProperties: false
+            example:
+              plan_id: plan_001
+              generation: 1
+              occurrence_id: occurrence_001
+              occurrence_key: schedule_occurrence_001
+              target_ref:
+                id: target_001
+                version_id: target_v1
+                digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              input_ref:
+                id: input_001
+                version_id: input_v1
+                digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+              authorization_ref: authorization_001
+      x-review-receipt-readback:
+        id: A08-R
+        status: JOINT_REVIEW_REQUIRED
+        http-adapter: NOT_MOUNTABLE
+        scenario-ids:
+        - A08-R1
+        - A08-R2
+        - A08-R3
+components:
+  schemas:
+    Ref:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        version_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        digest:
+          type: string
+          pattern: ^sha256:[a-f0-9]{64}$
+          example: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      required:
+      - id
+      - version_id
+      - digest
+      additionalProperties: false
+      description: 不可变版本引用；由权威源校验，不能只按名称关联。
+    TaskAccepted:
+      type: object
+      properties:
+        operation_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        status:
+          type: string
+          enum:
+          - QUEUED
+          - ACCEPTED
+        task_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+      required:
+      - operation_id
+      - status
+      - task_id
+      additionalProperties: false
+      description: 根任务ID与操作ID独立；返回任务定位及操作回执。
+    SchedulePlan:
+      type: object
+      properties:
+        plan_id: *id005
+        kind:
+          type: string
+          enum:
+          - CRON
+          - EVENT
+        state: *id009
+        generation: *id013
+        next_fire_at:
+          anyOf:
+          - *id010
+          - type: 'null'
+        name: *id001
+        cron:
+          anyOf:
+          - *id001
+          - type: 'null'
+        timezone:
+          anyOf:
+          - *id001
+          - type: 'null'
+        event_rule_ref:
+          anyOf:
+          - *id005
+          - type: 'null'
+        target_ref: *id003
+        input_ref: *id003
+        missed_policy: *id008
+        authorization_ref: *id005
+      required:
+      - plan_id
+      - kind
+      - state
+      - generation
+      - next_fire_at
+      - name
+      - cron
+      - timezone
+      - event_rule_ref
+      - target_ref
+      - input_ref
+      - missed_policy
+      - authorization_ref
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            kind:
+              const: CRON
+        then:
+          properties:
+            cron: *id001
+            timezone: *id001
+            event_rule_ref:
+              type: 'null'
+        else:
+          properties:
+            cron:
+              type: 'null'
+            timezone:
+              type: 'null'
+            event_rule_ref: *id005
+    SchedulePlanPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SchedulePlan'
+          maxItems: 100
+          uniqueItems: true
+        next_cursor:
+          anyOf:
+          - type: string
+            minLength: 1
+          - type: 'null'
+      required:
+      - items
+      - next_cursor
+      additionalProperties: false
+    Occurrence:
+      type: object
+      properties:
+        occurrence_id: *id005
+        plan_id: *id005
+        generation: *id013
+        scheduled_at: *id010
+        event_id:
+          anyOf:
+          - *id005
+          - type: 'null'
+        state:
+          type: string
+          enum:
+          - PENDING
+          - DISPATCHING
+          - ACCEPTED
+          - SKIPPED
+          - BLOCKED
+          - UNKNOWN
+        task_id:
+          anyOf:
+          - *id005
+          - type: 'null'
+        operation_id:
+          anyOf:
+          - *id005
+          - type: 'null'
+      required:
+      - occurrence_id
+      - plan_id
+      - generation
+      - scheduled_at
+      - event_id
+      - state
+      - task_id
+      - operation_id
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            state:
+              const: ACCEPTED
+        then:
+          properties:
+            task_id: *id005
+            operation_id: *id005
+        else: {}
+    OccurrencePage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Occurrence'
+          maxItems: 100
+          uniqueItems: true
+        next_cursor:
+          anyOf:
+          - type: string
+            minLength: 1
+          - type: 'null'
+      required:
+      - items
+      - next_cursor
+      additionalProperties: false
+    ScheduleOccurrenceAcceptance:
+      type: object
+      properties:
+        event_id: *id005
+        occurrences:
+          type: array
+          items:
+            $ref: '#/components/schemas/Occurrence'
+          maxItems: 100
+          uniqueItems: true
+      required:
+      - event_id
+      - occurrences
+      additionalProperties: false
+    CreatedSchedulePlan:
+      allOf:
+      - $ref: '#/components/schemas/SchedulePlan'
+      - properties:
+          kind:
+            const: CRON
+          state:
+            const: DISABLED
+          generation:
+            const: 1
+          next_fire_at:
+            type: 'null'
+  securitySchemes:
+    planBff:
+      type: http
+      scheme: bearer
+      description: BFF 代获准员工；可信员工与计划范围必须在线核验。
+    planOps:
+      type: http
+      scheme: bearer
+      description: 获准运维身份；按操作与作用域核验。
+    verifiedEventSource:
+      type: http
+      scheme: bearer
+      description: 集成服务核验后的事件专用身份。
+    scheduleCoordinator:
+      type: http
+      scheme: bearer
+      description: 计划调度专用身份，不是员工代理。
+    workloadMTLS:
+      type: mutualTLS

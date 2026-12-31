@@ -1,0 +1,4897 @@
+openapi: 3.1.0
+info:
+  title: 大树后台 Worker 目标档（联审候选）
+  version: 1.0-review
+  description: P0-BG 联签候选：四项 Worker 操作与一项 Identity→任务中心授权交接；其余原协调操作沿用现行定义。不替代试点、代理、LOCAL
+    或 CONFIRM。结构校验不替代在线验权、时序及权威事实。 TargetWorkerRegistration 为非 HTTP 内部权威快照。
+servers:
+- url: /internal/v1
+paths:
+  /worker-claims:
+    post:
+      operationId: claimNextBackgroundTask
+      description: 受管Worker以实例身份只领取已明确选择BACKGROUND且当前许可、队列可用的OPEN_TASK/REQUIREMENT型MODEL尝试。服务端按租户、环境、能力及容量选择；只领取首次待执行或旧领取已永久围栏且权威证据确认可恢复的尝试，未知外部副作用进入RECONCILING而不重新执行。不领取LOCAL、不替换配置、不从网络断线推导后台许可。原子登记唯一当前领取及递增epoch，才返回输入与精确锁版；确知没有可领项才200
+        claim=null且其余字段null；权威依赖故障按既有错误返回，不得视为确空。每次独立轮询使用新键，合法网络重放返回原决定且不取得另一任务、不延长租约。 P0-BG 只发放单模型、runtime_resources=[]
+        的任务，不启用插件、MCP、Skill 或内置工具。 必须同时使用 Worker mTLS 与绑定该证书的短期 Bearer，禁止 X-Task-Delegation。
+        本轮结果未知时保留原键，不以新键替代原决定查证；历史回执不证明当前可执行。合法请求体固定为空对象，不把格式错误、凭据轮换或当前队列变化解释成同键异参。 仅原窗口内、原叶证书及原键绑定匹配允许首次执行或原决定恢复；窗外不写式重放。
+      x-permission-action: worker.claim
+      x-worker-claim-admission-target:
+        status: JOINT_REVIEW_REQUIRED
+        requiredHeader: X-Worker-Claim-Admission
+        verificationOperation: verifyWorkerClaimAdmission
+        idempotencyKeyPattern: ^[A-Za-z0-9_-]{22}_[A-Za-z0-9_-]{22}$
+        firstExecution: 仅原窗口凭据、Worker 叶证书、原登记和键前缀匹配且权威时钟未超窗才允许首次登记。
+        recovery: 仅原证书、原窗口内恢复已见键；换证、超窗、原凭据不可用仅走受限权威查证。
+      security:
+      - workerRuntime: []
+        workerWorkloadMTLS: []
+      parameters:
+      - name: X-Worker-Claim-Admission
+        in: header
+        required: true
+        description: 绑定原窗口、原登记及叶证书；目标档必填，不记录正文。
+        schema:
+          type: string
+          minLength: 1
+      - name: traceparent
+        in: header
+        required: false
+        schema:
+          type: string
+        description: 可信上游合法上下文可接续；桌面、自报或无效上下文不作父链，由可信入口重建；不是权限或幂等依据
+      - name: X-Request-ID
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        required: false
+        description: 可信同步链透传；独立异步请求另生成。
+      - name: tracestate
+        in: header
+        schema:
+          type: string
+        required: false
+        description: 只与可信 traceparent 一起使用。
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 45
+          maxLength: 45
+          pattern: ^[A-Za-z0-9_-]{22}_[A-Za-z0-9_-]{22}$
+          example: aaaaaaaaaaaaaaaaaaaaaa_bbbbbbbbbbbbbbbbbbbbbb
+      responses:
+        '200':
+          description: 权限及当前权威事实已核验；不表示已执行。
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/P0WorkerPullResult'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              examples:
+                claimed:
+                  summary: 目标 P0-BG 示例
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      claim:
+                        claim_id: claim_bg_001
+                        task_id: task_bg_001
+                        attempt_id: attempt_bg_001
+                        epoch: 2
+                        expires_at: '2026-12-27T00:01:30Z'
+                        delegation_ref: delegation_bg_001
+                      input:
+                        kind: OPEN_TASK
+                        project_ref: project_001
+                        instruction: 整理已授权的材料
+                        material_refs:
+                        - id: material_001
+                          version_id: material_v1
+                          digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+                        execution_mode: BACKGROUND
+                        runtime_config_ref:
+                          id: runtime_config_001
+                          version_id: runtime_config_v1
+                          digest: sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+                        runtime_resources: []
+                      effective_runtime_config_ref:
+                        id: effective_bg_001
+                        version_id: v2
+                        digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+                empty:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      claim: null
+                      input: null
+                      effective_runtime_config_ref: null
+        '400':
+          description: '400001: 请求结构不合法；400002: 缺必填参数或请求头；400003: 参数值不合法'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 400001
+                    - 400002
+                    - 400003
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '400001':
+                  value:
+                    code: 400001
+                    message: 请求结构不合法
+                    data: null
+                '400002':
+                  value:
+                    code: 400002
+                    message: 缺必填参数或请求头
+                    data: null
+                '400003':
+                  value:
+                    code: 400003
+                    message: 参数值不合法
+                    data: null
+        '401':
+          description: '401001: 凭据缺失或无效；401002: 凭据已确认过期'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            WWW-Authenticate:
+              required: true
+              schema:
+                type: string
+                pattern: ^Bearer(?:[ \t]+[^\r\n]+)?$
+              example: Bearer
+              description: Bearer challenge; omit error when credentials are absent;
+                invalid_token may be included when the token is confirmed invalid
+                or expired.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '401001':
+                  value:
+                    code: 401001
+                    message: 凭据缺失或无效
+                    data: null
+                '401002':
+                  value:
+                    code: 401002
+                    message: 凭据已确认过期
+                    data: null
+        '403':
+          description: '403001: 对象或动作权限不足'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 403001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '403001':
+                  value:
+                    code: 403001
+                    message: 对象或动作权限不足
+                    data: null
+        '404':
+          description: '404001: 对象不存在或不可见'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 404001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '404001':
+                  value:
+                    code: 404001
+                    message: 对象不存在或不可见
+                    data: null
+        '409':
+          description: '409001: 当前业务状态或确认输入不允许操作'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 409001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '409001':
+                  value:
+                    code: 409001
+                    message: 当前业务状态或确认输入不允许操作
+                    data: null
+        '429':
+          description: '429002: 请求频率超限'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            Retry-After:
+              required: false
+              schema:
+                type: integer
+                minimum: 0
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 429002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '429002':
+                  value:
+                    code: 429002
+                    message: 请求频率超限
+                    data: null
+        '500':
+          description: '500001: 服务内部异常；500002: 托管配置错误'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 500001
+                    - 500002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '500001':
+                  value:
+                    code: 500001
+                    message: 服务内部异常
+                    data: null
+                '500002':
+                  value:
+                    code: 500002
+                    message: 托管配置错误
+                    data: null
+        '502':
+          description: '502001: 上游响应不符合契约'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 502001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '502001':
+                  value:
+                    code: 502001
+                    message: 上游响应不符合契约
+                    data: null
+        '503':
+          description: '503002: 身份或权限依赖不可用；503003: 必需依赖不可用；503004: 服务容量耗尽'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            Retry-After:
+              required: false
+              schema:
+                type: integer
+                minimum: 0
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 503002
+                    - 503003
+                    - 503004
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '503002':
+                  value:
+                    code: 503002
+                    message: 身份或权限依赖不可用
+                    data: null
+                '503003':
+                  value:
+                    code: 503003
+                    message: 必需依赖不可用
+                    data: null
+                '503004':
+                  value:
+                    code: 503004
+                    message: 服务容量耗尽
+                    data: null
+        '504':
+          description: '504001: 等待上游超时'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 504001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '504001':
+                  value:
+                    code: 504001
+                    message: 等待上游超时
+                    data: null
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkerPullInput'
+            example: {}
+      x-request-header-requirements:
+        forbidden:
+        - X-Task-Delegation
+      x-task-review-decision: C02
+      x-worker-claim-recovery-review:
+        reference: C02.1
+        status: JOINT_REVIEW_REQUIRED
+        window-outside-write-replay: FORBIDDEN
+        known-claim-coordinates: readWorkerClaim
+        key-only-inquiry: TASK_AUTHORITY_REVIEW_ONLY
+        key-only-inquiry-operation-registered: false
+        replay-window-registration: PENDING
+        instance-continuity-registration: PENDING
+        sign-off-reference: C02.2
+        sign-off-gates:
+          C02-I: PENDING
+          C02-T: PENDING
+          C02-Q: PENDING
+  /tasks/{task_id}/attempts/{attempt_id}/execution-binding:
+    get:
+      operationId: readCurrentTaskExecutionBinding
+      description: 仅已登记 BACKGROUND Worker 直读；独立 taskRecovery 凭据绑定真实叶证书并在线验真。强一致核验任务、尝试、原领取、纪元、当前动作及未过期；核对原
+        worker_ref；不接受 LOCAL 或代理分支。旧纪元409001，撤权403001或隐匿404001。仅提供受控配置引导事实，不兑换/续签凭据。当前仅覆盖MODEL尝试；模板节点执行另审。
+      x-permission-action: task.execution-binding.read
+      x-worker-direct-read-target:
+        status: JOINT_REVIEW_REQUIRED
+        audience: taskRecovery
+        readerKind: WORKER_DIRECT
+        authentication: 绑定 Worker 叶证书的短期读凭据与已验 mTLS，在线验真后复核现时领取；与 IDENTITY_PROXY 相互独立。
+      security:
+      - taskRecovery: []
+        workerWorkloadMTLS: []
+      parameters:
+      - name: traceparent
+        in: header
+        required: false
+        schema:
+          type: string
+        description: 可信上游合法上下文可接续；桌面、自报或无效上下文不作父链，由可信入口重建；不是权限或幂等依据
+      - name: X-Request-ID
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        required: false
+        description: 可信同步链透传；独立异步请求另生成。
+      - name: tracestate
+        in: header
+        schema:
+          type: string
+        required: false
+        description: 只与可信 traceparent 一起使用。
+      - name: task_id
+        in: path
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        required: true
+        description: 不透明对象标识；按路径组合读回并验权。
+      - name: attempt_id
+        in: path
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        required: true
+        description: 不透明对象标识；按路径组合读回并验权。
+      - name: claim_id
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        required: true
+        description: 执行读必须与 epoch 成对传；身份来自可信调用上下文。
+      - name: epoch
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        required: true
+        description: 当前领取纪元，与 claim_id 成对传。
+      responses:
+        '200':
+          description: 权限及当前权威事实已核验；不表示已执行。
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/TaskExecutionBinding'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              examples:
+                background:
+                  summary: 目标 P0-BG 示例
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      task_id: task_bg_001
+                      attempt_id: attempt_bg_001
+                      claim_id: claim_bg_001
+                      epoch: 2
+                      execution_mode: BACKGROUND
+                      worker_ref: worker_instance_001
+                      delegation_ref: delegation_bg_001
+                      expires_at: '2026-12-27T00:01:30Z'
+                      effective_runtime_config_ref:
+                        id: effective_bg_001
+                        version_id: v2
+                        digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+                      tenant_ref: tenant_001
+                      employee_id: employee_001
+                      project_ref: project_001
+                      environment_ref: test
+                      lane_key: main
+        '400':
+          description: '400001: 请求结构不合法；400002: 缺必填参数或请求头；400003: 参数值不合法'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 400001
+                    - 400002
+                    - 400003
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '400001':
+                  value:
+                    code: 400001
+                    message: 请求结构不合法
+                    data: null
+                '400002':
+                  value:
+                    code: 400002
+                    message: 缺必填参数或请求头
+                    data: null
+                '400003':
+                  value:
+                    code: 400003
+                    message: 参数值不合法
+                    data: null
+        '401':
+          description: '401001: 凭据缺失或无效；401002: 凭据已确认过期'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            WWW-Authenticate:
+              required: true
+              schema:
+                type: string
+                pattern: ^Bearer(?:[ \t]+[^\r\n]+)?$
+              example: Bearer
+              description: Bearer challenge; omit error when credentials are absent;
+                invalid_token may be included when the token is confirmed invalid
+                or expired.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '401001':
+                  value:
+                    code: 401001
+                    message: 凭据缺失或无效
+                    data: null
+                '401002':
+                  value:
+                    code: 401002
+                    message: 凭据已确认过期
+                    data: null
+        '403':
+          description: '403001: 对象或动作权限不足'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 403001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '403001':
+                  value:
+                    code: 403001
+                    message: 对象或动作权限不足
+                    data: null
+        '404':
+          description: '404001: 对象不存在或不可见'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 404001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '404001':
+                  value:
+                    code: 404001
+                    message: 对象不存在或不可见
+                    data: null
+        '409':
+          description: '409001: 当前业务状态或确认输入不允许操作'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 409001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '409001':
+                  value:
+                    code: 409001
+                    message: 当前业务状态或确认输入不允许操作
+                    data: null
+        '429':
+          description: '429002: 请求频率超限'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            Retry-After:
+              required: false
+              schema:
+                type: integer
+                minimum: 0
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 429002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '429002':
+                  value:
+                    code: 429002
+                    message: 请求频率超限
+                    data: null
+        '500':
+          description: '500001: 服务内部异常；500002: 托管配置错误'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 500001
+                    - 500002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '500001':
+                  value:
+                    code: 500001
+                    message: 服务内部异常
+                    data: null
+                '500002':
+                  value:
+                    code: 500002
+                    message: 托管配置错误
+                    data: null
+        '502':
+          description: '502001: 上游响应不符合契约'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 502001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '502001':
+                  value:
+                    code: 502001
+                    message: 上游响应不符合契约
+                    data: null
+        '503':
+          description: '503002: 身份或权限依赖不可用；503003: 必需依赖不可用；503004: 服务容量耗尽'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            Retry-After:
+              required: false
+              schema:
+                type: integer
+                minimum: 0
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 503002
+                    - 503003
+                    - 503004
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '503002':
+                  value:
+                    code: 503002
+                    message: 身份或权限依赖不可用
+                    data: null
+                '503003':
+                  value:
+                    code: 503003
+                    message: 必需依赖不可用
+                    data: null
+                '503004':
+                  value:
+                    code: 503004
+                    message: 服务容量耗尽
+                    data: null
+        '504':
+          description: '504001: 等待上游超时'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 504001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '504001':
+                  value:
+                    code: 504001
+                    message: 等待上游超时
+                    data: null
+      x-request-header-requirements:
+        forbidden:
+        - X-Task-Delegation
+  /runtime-configs/{config_id}/versions/{version_id}:
+    get:
+      operationId: readEffectiveRuntimeConfig
+      description: 仅 BACKGROUND Worker 以 EXECUTE 直读，runtimeRead 凭据绑定真实叶证书并在线验真。核对原 ID、版本、digest、租户、环境、泳道、绑定代次、精确工具范围与现时授权；读回实际模型的资源版本、摘要及逻辑模型ID，逐项返回模型、选中资源及权威运行依赖的绑定ID/代次（每资源唯一，缺项拒绝），不以单个不透明快照引用代替入口可核对围栏；不使用新配置替代，不缓存授权，不含令牌、地址或供应商密钥。已受理尝试的证据保留至终态与适用窗口，原预览到期不淘汰证据也不拒绝执行读回。独立复验现时租约、锁版配置、发布围栏及权限；失租、配置替换、发布围栏失配或旧纪元409001；无权403001或隐匿404001；授权依赖故障503002。
+        强一致核对完整原执行围栏，不接受 LOCAL、CONFIRM 或代理。 P0-BG 必须 v2、完整 harness_plan 和空运行资源选集；基础配置版本不受
+        v2 限制。
+      x-permission-action: runtime.configuration.read
+      x-worker-direct-read-target:
+        status: JOINT_REVIEW_REQUIRED
+        audience: runtimeRead
+        readerKind: WORKER_DIRECT
+        scope: BACKGROUND EXECUTE
+        authentication: 绑定 Worker 叶证书的短期读凭据与已验 mTLS；核对原领取、配置版本和摘要，不扩展 CONFIRM 或 LOCAL。
+      security:
+      - runtimeRead: []
+        workerWorkloadMTLS: []
+      parameters:
+      - name: traceparent
+        in: header
+        required: false
+        schema:
+          type: string
+        description: 可信上游合法上下文可接续；桌面、自报或无效上下文不作父链，由可信入口重建；不是权限或幂等依据
+      - name: X-Request-ID
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        required: false
+        description: 可信同步链透传；独立异步请求另生成。
+      - name: tracestate
+        in: header
+        schema:
+          type: string
+        required: false
+        description: 只与可信 traceparent 一起使用。
+      - name: config_id
+        in: path
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        required: true
+        description: 不透明对象标识；按路径组合读回并验权。
+      - name: version_id
+        in: path
+        schema:
+          type: string
+          const: v2
+        required: true
+        description: 不透明对象标识；按路径组合读回并验权。
+      - name: digest
+        in: query
+        schema:
+          type: string
+          pattern: ^sha256:[a-f0-9]{64}$
+          example: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        required: true
+        description: 原合成配置摘要。
+      - name: phase
+        in: query
+        schema:
+          type: string
+          const: EXECUTE
+        required: true
+        description: 仅 EXECUTE，不接受 CONFIRM。
+      - name: task_id
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        required: true
+        description: 目标 BACKGROUND EXECUTE 必填，核对原执行围栏。
+      - name: attempt_id
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        required: true
+        description: 目标 BACKGROUND EXECUTE 必填，核对原执行围栏。
+      - name: claim_id
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        required: true
+        description: 目标 BACKGROUND EXECUTE 必填，核对原执行围栏。
+      - name: epoch
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        required: true
+        description: 目标 BACKGROUND EXECUTE 必填，核对原执行围栏。
+      responses:
+        '200':
+          description: EXECUTE 原领取、现时租约、锁版配置、发布围栏及权限已核验；原预览到期不影响读回，不表示已执行。
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/Runtime_EffectiveRuntimeConfig'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              examples:
+                harnessP0:
+                  summary: 目标 P0-BG 示例
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      effective_runtime_config_ref:
+                        id: effective_bg_001
+                        version_id: v2
+                        digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+                      base_runtime_config_ref:
+                        id: runtime_config_001
+                        version_id: runtime_config_v1
+                        digest: sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+                      model_resource_ref:
+                        id: res_model
+                        version_id: model_v3
+                        digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+                      logical_model_id: logical_model_001
+                      runtime_resources: []
+                      dependency_refs: []
+                      binding_fences:
+                      - resource_ref:
+                          id: res_model
+                          version_id: model_v3
+                          digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+                        binding_id: binding_model
+                        generation: 2
+                      engine: HARNESS
+                      execution_mode: BACKGROUND
+                      project_ref: project_001
+                      environment_ref: test
+                      lane_key: main
+                      binding_generation_ref: generation_001
+                      preview_expires_at: '2026-12-20T04:10:00Z'
+                      harness_plan:
+                        schema_version: 1
+                        runtime_profile_ref:
+                          id: runtime_profile_demo
+                          version_id: profile_v1
+                          digest: sha256:2222222222222222222222222222222222222222222222222222222222222222
+                        platform_prompt_ref:
+                          id: platform_prompt_demo
+                          version_id: prompt_v1
+                          digest: sha256:3333333333333333333333333333333333333333333333333333333333333333
+                        enterprise_template_ref: null
+                        template_vars: {}
+                        builtin_tool_keys: []
+                        artifact_fences:
+                        - resource_ref:
+                            id: runtime_profile_demo
+                            version_id: profile_v1
+                            digest: sha256:2222222222222222222222222222222222222222222222222222222222222222
+                          binding_id: binding_profile
+                          generation: 1
+                        - resource_ref:
+                            id: platform_prompt_demo
+                            version_id: prompt_v1
+                            digest: sha256:3333333333333333333333333333333333333333333333333333333333333333
+                          binding_id: binding_prompt
+                          generation: 1
+                harnessTemplate:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      effective_runtime_config_ref:
+                        id: effective_harness_002
+                        version_id: v2
+                        digest: sha256:5555555555555555555555555555555555555555555555555555555555555555
+                      base_runtime_config_ref:
+                        id: runtime_config_001
+                        version_id: runtime_config_v1
+                        digest: sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+                      model_resource_ref:
+                        id: res_model
+                        version_id: model_v3
+                        digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+                      logical_model_id: logical_model_001
+                      runtime_resources: []
+                      dependency_refs: []
+                      binding_fences:
+                      - resource_ref:
+                          id: res_model
+                          version_id: model_v3
+                          digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+                        binding_id: binding_model
+                        generation: 2
+                      engine: HARNESS
+                      execution_mode: BACKGROUND
+                      project_ref: project_001
+                      environment_ref: test
+                      lane_key: main
+                      binding_generation_ref: generation_001
+                      preview_expires_at: '2026-12-20T04:10:00Z'
+                      harness_plan:
+                        schema_version: 1
+                        runtime_profile_ref:
+                          id: runtime_profile_001
+                          version_id: profile_v1
+                          digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+                        platform_prompt_ref:
+                          id: platform_prompt_001
+                          version_id: prompt_v1
+                          digest: sha256:2222222222222222222222222222222222222222222222222222222222222222
+                        enterprise_template_ref:
+                          id: enterprise_template_001
+                          version_id: template_v1
+                          digest: sha256:3333333333333333333333333333333333333333333333333333333333333333
+                        template_vars:
+                          limit: 3
+                          label: summary
+                          enabled: true
+                        builtin_tool_keys: []
+                        artifact_fences:
+                        - resource_ref:
+                            id: runtime_profile_001
+                            version_id: profile_v1
+                            digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+                          binding_id: binding_runtime_profile_001
+                          generation: 1
+                        - resource_ref:
+                            id: platform_prompt_001
+                            version_id: prompt_v1
+                            digest: sha256:2222222222222222222222222222222222222222222222222222222222222222
+                          binding_id: binding_platform_prompt_001
+                          generation: 1
+                        - resource_ref:
+                            id: enterprise_template_001
+                            version_id: template_v1
+                            digest: sha256:3333333333333333333333333333333333333333333333333333333333333333
+                          binding_id: binding_enterprise_template_001
+                          generation: 1
+        '400':
+          description: '400001: 请求结构不合法；400002: 缺必填参数或请求头；400003: 参数值不合法'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 400001
+                    - 400002
+                    - 400003
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '400001':
+                  value:
+                    code: 400001
+                    message: 请求结构不合法
+                    data: null
+                '400002':
+                  value:
+                    code: 400002
+                    message: 缺必填参数或请求头
+                    data: null
+                '400003':
+                  value:
+                    code: 400003
+                    message: 参数值不合法
+                    data: null
+        '401':
+          description: '401001: 凭据缺失或无效；401002: 凭据已确认过期'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            WWW-Authenticate:
+              required: true
+              schema:
+                type: string
+                pattern: ^Bearer(?:[ \t]+[^\r\n]+)?$
+              example: Bearer
+              description: Bearer challenge; omit error when credentials are absent;
+                invalid_token may be included when the token is confirmed invalid
+                or expired.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '401001':
+                  value:
+                    code: 401001
+                    message: 凭据缺失或无效
+                    data: null
+                '401002':
+                  value:
+                    code: 401002
+                    message: 凭据已确认过期
+                    data: null
+        '403':
+          description: '403001: 对象或动作权限不足'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 403001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '403001':
+                  value:
+                    code: 403001
+                    message: 对象或动作权限不足
+                    data: null
+        '404':
+          description: '404001: 对象不存在或不可见'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 404001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '404001':
+                  value:
+                    code: 404001
+                    message: 对象不存在或不可见
+                    data: null
+        '409':
+          description: '409001: 现时租约失效、锁版配置替换、发布围栏失配或旧纪元等执行状态冲突；不因原预览到期拒绝'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 409001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '409001':
+                  value:
+                    code: 409001
+                    message: 当前业务状态或确认输入不允许操作
+                    data: null
+        '429':
+          description: '429002: 请求频率超限'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            Retry-After:
+              required: false
+              schema:
+                type: integer
+                minimum: 0
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 429002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '429002':
+                  value:
+                    code: 429002
+                    message: 请求频率超限
+                    data: null
+        '500':
+          description: '500001: 服务内部异常；500002: 托管配置错误'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 500001
+                    - 500002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '500001':
+                  value:
+                    code: 500001
+                    message: 服务内部异常
+                    data: null
+                '500002':
+                  value:
+                    code: 500002
+                    message: 托管配置错误
+                    data: null
+        '502':
+          description: '502001: 上游响应不符合契约'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 502001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '502001':
+                  value:
+                    code: 502001
+                    message: 上游响应不符合契约
+                    data: null
+        '503':
+          description: '503002: 身份或权限依赖不可用；503003: 必需依赖不可用；503004: 服务容量耗尽'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            Retry-After:
+              required: false
+              schema:
+                type: integer
+                minimum: 0
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 503002
+                    - 503003
+                    - 503004
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '503002':
+                  value:
+                    code: 503002
+                    message: 身份或权限依赖不可用
+                    data: null
+                '503003':
+                  value:
+                    code: 503003
+                    message: 必需依赖不可用
+                    data: null
+                '503004':
+                  value:
+                    code: 503004
+                    message: 服务容量耗尽
+                    data: null
+        '504':
+          description: '504001: 等待上游超时'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 504001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '504001':
+                  value:
+                    code: 504001
+                    message: 等待上游超时
+                    data: null
+      x-request-header-requirements:
+        forbidden:
+        - X-Task-Delegation
+  /worker-tasks/{task_id}/claims/{claim_id}/results:
+    post:
+      operationId: completeWorkerClaim
+      tags:
+      - 任务与成果
+      summary: completeClaim
+      description: 仅受管原 Worker 实例。首次上报须验证当前有效尝试、领取、纪元及现时权限；结果和成果证据独立核验。旧纪元不新写；已持久结果按原坐标、原键原报文、现时查证权限恢复，不因历史领取失效而把获准查证误当成新上报，也不复活领取；无权或权威未知时不返回回执。同一作用域、同键异参
+        409002。持久处理回执不证明终态，外部事实未决按任务状态规则核对；不以 outcome 推导任务状态、成果可见或计量结清。获准读取最新状态应另查任务权威，不把新尝试快照冒充原回执。
+        必须同时使用 Worker mTLS 与绑定该证书的短期 Bearer，禁止 X-Task-Delegation。 成功意图必须有非空已持久化确切成果引用；接纳保护独立核验，未决可返回
+        RECONCILING。非 FAILED 不传 failure_code。
+      parameters:
+      - name: traceparent
+        in: header
+        required: false
+        schema:
+          type: string
+        description: 可信上游合法上下文可接续；桌面、自报或无效上下文不作父链，由可信入口重建；不是权限或幂等依据
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_-]+$
+          example: demo-command-000001
+      - name: X-Request-ID
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        required: false
+        description: 可信同步链透传；独立异步请求另生成。
+      - name: tracestate
+        in: header
+        schema:
+          type: string
+        required: false
+        description: 只与可信 traceparent 一起使用。
+      - name: task_id
+        in: path
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        required: true
+        description: 不透明对象标识；按路径组合读回并验权。
+      - name: claim_id
+        in: path
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        required: true
+        description: 不透明对象标识；按路径组合读回并验权。
+      responses:
+        '200':
+          description: 当前业务事实
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    const: 0
+                  message:
+                    type: string
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/Task'
+              example:
+                code: 0
+                message: success
+                data:
+                  id: task_bg_001
+                  kind: OPEN_TASK
+                  project_ref: project_001
+                  status: SUCCEEDED
+                  stage: 示例名称
+                  attempt_id: attempt_bg_001
+                  execution_mode: BACKGROUND
+                  operation_id: operation_bg_001
+                  material_refs:
+                  - id: material_001
+                    version_id: material_v1
+                    digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+                  artifact_refs:
+                  - id: id_001
+                    version_id: version_001
+                    digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                  snapshot_sequence: 3
+                  updated_at: '2026-12-20T04:02:00Z'
+                  allowed_actions:
+                  - allowed_actions_001
+                  runtime_profile: MODEL
+                  runtime_config_ref:
+                    id: effective_bg_001
+                    version_id: effective_bg_v1
+                    digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+        '400':
+          description: '400001: 请求结构不合法；400002: 缺必填参数或请求头；400003: 参数值不合法'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            X-Operation-ID:
+              required: false
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              description: 仅已分配且允许可见的原操作ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 400001
+                    - 400002
+                    - 400003
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '400001':
+                  value:
+                    code: 400001
+                    message: 请求结构不合法
+                    data: null
+                '400002':
+                  value:
+                    code: 400002
+                    message: 缺必填参数或请求头
+                    data: null
+                '400003':
+                  value:
+                    code: 400003
+                    message: 参数值不合法
+                    data: null
+        '401':
+          description: '401001: 凭据缺失或无效；401002: 凭据已确认过期'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            WWW-Authenticate:
+              required: true
+              schema:
+                type: string
+                pattern: ^Bearer(?:[ \t]+[^\r\n]+)?$
+              example: Bearer
+              description: Bearer challenge; omit error when credentials are absent;
+                invalid_token may be included when the token is confirmed invalid
+                or expired.
+            X-Operation-ID:
+              required: false
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              description: 仅已分配且允许可见的原操作ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 401001
+                    - 401002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '401001':
+                  value:
+                    code: 401001
+                    message: 凭据缺失或无效
+                    data: null
+                '401002':
+                  value:
+                    code: 401002
+                    message: 凭据已确认过期
+                    data: null
+        '403':
+          description: '403001: 对象或动作权限不足'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            X-Operation-ID:
+              required: false
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              description: 仅已分配且允许可见的原操作ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 403001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '403001':
+                  value:
+                    code: 403001
+                    message: 对象或动作权限不足
+                    data: null
+        '404':
+          description: '404001: 对象不存在或不可见'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            X-Operation-ID:
+              required: false
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              description: 仅已分配且允许可见的原操作ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 404001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '404001':
+                  value:
+                    code: 404001
+                    message: 对象不存在或不可见
+                    data: null
+        '409':
+          description: '409001: 当前业务状态或确认输入不允许操作；409002: 同一幂等键对应的请求内容不一致'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            X-Operation-ID:
+              required: false
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              description: 仅已分配且允许可见的原操作ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 409001
+                    - 409002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '409001':
+                  value:
+                    code: 409001
+                    message: 当前业务状态或确认输入不允许操作
+                    data: null
+                '409002':
+                  value:
+                    code: 409002
+                    message: 同一幂等键对应的请求内容不一致
+                    data: null
+        '429':
+          description: '429002: 请求频率超限'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            X-Operation-ID:
+              required: false
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              description: 仅已分配且允许可见的原操作ID
+            Retry-After:
+              required: false
+              schema:
+                type: integer
+                minimum: 0
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 429002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '429002':
+                  value:
+                    code: 429002
+                    message: 请求频率超限
+                    data: null
+        '500':
+          description: '500001: 服务内部异常'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            X-Operation-ID:
+              required: false
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              description: 仅已分配且允许可见的原操作ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 500001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '500001':
+                  value:
+                    code: 500001
+                    message: 服务内部异常
+                    data: null
+        '502':
+          description: '502001: 上游响应不符合契约'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            X-Operation-ID:
+              required: false
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              description: 仅已分配且允许可见的原操作ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 502001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '502001':
+                  value:
+                    code: 502001
+                    message: 上游响应不符合契约
+                    data: null
+        '503':
+          description: '503001: 所需数据库确认不可用；503002: 身份或权限依赖不可用；503003: 必需依赖不可用；503004:
+            服务容量耗尽'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            X-Operation-ID:
+              required: false
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              description: 仅已分配且允许可见的原操作ID
+            Retry-After:
+              required: false
+              schema:
+                type: integer
+                minimum: 0
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 503001
+                    - 503002
+                    - 503003
+                    - 503004
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '503001':
+                  value:
+                    code: 503001
+                    message: 所需数据库确认不可用
+                    data: null
+                '503002':
+                  value:
+                    code: 503002
+                    message: 身份或权限依赖不可用
+                    data: null
+                '503003':
+                  value:
+                    code: 503003
+                    message: 必需依赖不可用
+                    data: null
+                '503004':
+                  value:
+                    code: 503004
+                    message: 服务容量耗尽
+                    data: null
+        '504':
+          description: '504001: 等待上游超时'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            X-Operation-ID:
+              required: false
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              description: 仅已分配且允许可见的原操作ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 504001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '504001':
+                  value:
+                    code: 504001
+                    message: 等待上游超时
+                    data: null
+      x-authority: 任务中心
+      x-permission-action: worker.claim.complete
+      x-ui-pages:
+      - '02'
+      - '03'
+      x-sequences:
+      - '01'
+      x-implementation-status: TARGET_DOWNSTREAM_GAP
+      x-deadline-ms-proposed: 10000
+      x-body-max-bytes-proposed: 65536
+      x-idempotency-retention-proposed:
+        minimum-seconds: 604800
+        starts-at: first durable acceptance
+        cover-maximum-retry-window: true
+        retain-unresolved: true
+        owner-confirmation-required: true
+        unknown-or-expired-client-window: query original operation or manual reconciliation;
+          no automatic replay or new key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                epoch:
+                  type: integer
+                  minimum: 1
+                  maximum: 9007199254740991
+                  example: 1
+                outcome:
+                  type: string
+                  enum:
+                  - SUCCEEDED
+                  - FAILED
+                  - CANCELLED
+                artifact_refs:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Ref'
+                  maxItems: 100
+                failure_code:
+                  type: integer
+                  minimum: 100000
+                  maximum: 999999
+              required:
+              - epoch
+              - outcome
+              - artifact_refs
+              additionalProperties: false
+              allOf:
+              - if:
+                  properties:
+                    outcome:
+                      const: FAILED
+                then:
+                  required:
+                  - failure_code
+                else:
+                  not:
+                    required:
+                    - failure_code
+              - if:
+                  properties:
+                    outcome:
+                      const: SUCCEEDED
+                then:
+                  properties:
+                    artifact_refs:
+                      minItems: 1
+            example:
+              epoch: 2
+              outcome: SUCCEEDED
+              artifact_refs:
+              - id: id_001
+                version_id: version_001
+                digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      security:
+      - workerRuntime: []
+        workerWorkloadMTLS: []
+      x-request-header-requirements:
+        forbidden:
+        - X-Task-Delegation
+      x-task-review-decision: C03
+      x-worker-stop-evidence-target:
+        status: JOINT_REVIEW_REQUIRED
+        readAction: worker.execution-evidence.read
+        evidenceReadOperation: readWorkerExecutionEvidence
+        controlOperation: applyWorkerExecutionControl
+        report: 有效租约、有报告权且意图明确可报告，成功须有持久化成果引用；停止或外部核验未决可进入 RECONCILING。意图未知、缺成功引用、失租或无权不补报，由任务中心独立恢复。
+        authority: 部署权威按原 run_key 与不可变运行实例出具只读事实；不采信沙箱输出作为停止证明。
+        pendingResult: 持久接纳报告但必要事实未决时返回 200 data Task，任务状态为 RECONCILING；不确认终态、释放未证实容量或重新派发。
+  /worker-runtime-authorizations:
+    post:
+      operationId: checkWorkerRuntimeAuthorization
+      description: 仅独立身份服务 TLS 1.3 双向认证且固定叶证书；由已验真的身份服务提交实际持有者、凭据、当前任务及目标范围，不接受 Worker
+        Bearer 或 X-Task-Delegation。任务中心锁原领取并核验员工、项目、精确配置、当前租约及目标；治理策略源返回真实决定引用及修订，修订不匹配403001，缺源503002。省略
+        phase 为现有网关核验；ISSUE 的凭据、委托及预期版本均为空字符串，返回当前真实版本；EXCHANGE 仅原凭据为空，RENEW 三者均必填。显式阶段只支持
+        MODEL_GATEWAY，其他阶段禁止策略版本迁移。回显精确请求；不得缓存或作为外部出站许可，不预占额度。 目标档仅 MODEL_GATEWAY。ISSUE
+        返回按任务及授权期限确定的固定 delegation_not_after，不授 EXECUTE；EXCHANGE、RENEW 及省略 phase 的验证由
+        Identity 从原持久委托取得 delegation_expires_at。首次 EXCHANGE 按原 run_key 持久绑定唯一委托引用及真实期限，核验不晚于
+        ISSUE 上界、当前租约和权限有效（委托截止可晚于租约截止）；仅网关 OPEN 后登记 EXECUTE，续租不得突破原委托，后续验证不得改绑或延长。
+      x-permission-action: runtime.target.authorize
+      security:
+      - identityRuntimePeer: []
+      parameters:
+      - name: traceparent
+        in: header
+        required: false
+        schema:
+          type: string
+        description: 可信上游合法上下文可接续；桌面、自报或无效上下文不作父链，由可信入口重建；不是权限或幂等依据
+      - name: X-Request-ID
+        in: header
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        required: true
+        description: 可信同步链透传；独立异步请求另生成。
+      - name: tracestate
+        in: header
+        schema:
+          type: string
+        required: false
+        description: 只与可信 traceparent 一起使用。
+      responses:
+        '200':
+          description: 权限及当前权威事实已核验；不表示已执行。
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    const: 0
+                  message:
+                    const: success
+                  data:
+                    $ref: '#/components/schemas/TargetWorkerRuntimeAuthorizationResult'
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+              examples:
+                issue:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      request:
+                        tenant_ref: tenant_001
+                        environment_ref: test
+                        lane_key: main
+                        worker_ref: worker_instance_001
+                        employee_id: employee_001
+                        project_ref: project_001
+                        task_id: task_bg_001
+                        attempt_id: attempt_bg_001
+                        claim_id: claim_bg_001
+                        epoch: 2
+                        effective_runtime_config_ref:
+                          id: effective_bg_001
+                          version_id: v2
+                          digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+                        holder_proof_ref: holder_001
+                        audience: models
+                        credential_id: ''
+                        delegation_ref: ''
+                        phase: ISSUE
+                        expected_policy_revision: ''
+                        target_kind: MODEL_GATEWAY
+                        resource_ids: []
+                      authorization_ref: decision_demo
+                      policy_revision: policy_001
+                      delegation_not_after: '2026-12-27T00:20:00Z'
+                exchange:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      request:
+                        tenant_ref: tenant_001
+                        environment_ref: test
+                        lane_key: main
+                        worker_ref: worker_instance_001
+                        employee_id: employee_001
+                        project_ref: project_001
+                        task_id: task_bg_001
+                        attempt_id: attempt_bg_001
+                        claim_id: claim_bg_001
+                        epoch: 2
+                        effective_runtime_config_ref:
+                          id: effective_bg_001
+                          version_id: v2
+                          digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+                        holder_proof_ref: holder_001
+                        audience: models
+                        credential_id: ''
+                        delegation_ref: runtime_delegation_001
+                        phase: EXCHANGE
+                        delegation_expires_at: '2026-12-27T00:20:00Z'
+                        expected_policy_revision: policy_001
+                        target_kind: MODEL_GATEWAY
+                        resource_ids: []
+                      authorization_ref: decision_demo
+                      policy_revision: policy_001
+                renew:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      request:
+                        tenant_ref: tenant_001
+                        environment_ref: test
+                        lane_key: main
+                        worker_ref: worker_instance_001
+                        employee_id: employee_001
+                        project_ref: project_001
+                        task_id: task_bg_001
+                        attempt_id: attempt_bg_001
+                        claim_id: claim_bg_001
+                        epoch: 2
+                        effective_runtime_config_ref:
+                          id: effective_bg_001
+                          version_id: v2
+                          digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+                        holder_proof_ref: holder_001
+                        audience: models
+                        credential_id: original_credential
+                        delegation_ref: runtime_delegation_001
+                        phase: RENEW
+                        delegation_expires_at: '2026-12-27T00:20:00Z'
+                        expected_policy_revision: policy_001
+                        target_kind: MODEL_GATEWAY
+                        resource_ids: []
+                      authorization_ref: decision_demo
+                      policy_revision: policy_001
+                verify:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      request:
+                        tenant_ref: tenant_001
+                        environment_ref: test
+                        lane_key: main
+                        worker_ref: worker_instance_001
+                        employee_id: employee_001
+                        project_ref: project_001
+                        task_id: task_bg_001
+                        attempt_id: attempt_bg_001
+                        claim_id: claim_bg_001
+                        epoch: 2
+                        effective_runtime_config_ref:
+                          id: effective_bg_001
+                          version_id: v2
+                          digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+                        holder_proof_ref: holder_001
+                        audience: models
+                        credential_id: original_credential
+                        delegation_ref: runtime_delegation_001
+                        delegation_expires_at: '2026-12-27T00:20:00Z'
+                        expected_policy_revision: policy_001
+                        target_kind: MODEL_GATEWAY
+                        resource_ids: []
+                      authorization_ref: decision_demo
+                      policy_revision: policy_001
+        '400':
+          description: '400001: 请求结构不合法；400002: 缺必填参数或请求头；400003: 参数值不合法'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 400001
+                    - 400002
+                    - 400003
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '400001':
+                  value:
+                    code: 400001
+                    message: 请求结构不合法
+                    data: null
+                '400002':
+                  value:
+                    code: 400002
+                    message: 缺必填参数或请求头
+                    data: null
+                '400003':
+                  value:
+                    code: 400003
+                    message: 参数值不合法
+                    data: null
+        '403':
+          description: '403001: 对象或动作权限不足'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 403001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '403001':
+                  value:
+                    code: 403001
+                    message: 对象或动作权限不足
+                    data: null
+        '404':
+          description: '404001: 对象不存在或不可见'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 404001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '404001':
+                  value:
+                    code: 404001
+                    message: 对象不存在或不可见
+                    data: null
+        '409':
+          description: '409001: 当前业务状态或确认输入不允许操作'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 409001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '409001':
+                  value:
+                    code: 409001
+                    message: 当前业务状态或确认输入不允许操作
+                    data: null
+        '500':
+          description: '500001: 服务内部异常；500002: 托管配置错误'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 500001
+                    - 500002
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '500001':
+                  value:
+                    code: 500001
+                    message: 服务内部异常
+                    data: null
+                '500002':
+                  value:
+                    code: 500002
+                    message: 托管配置错误
+                    data: null
+        '503':
+          description: '503002: 身份或权限依赖不可用；503003: 必需依赖不可用；503004: 服务容量耗尽'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+            Retry-After:
+              required: false
+              schema:
+                type: integer
+                minimum: 0
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 503002
+                    - 503003
+                    - 503004
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '503002':
+                  value:
+                    code: 503002
+                    message: 身份或权限依赖不可用
+                    data: null
+                '503003':
+                  value:
+                    code: 503003
+                    message: 必需依赖不可用
+                    data: null
+                '503004':
+                  value:
+                    code: 503004
+                    message: 服务容量耗尽
+                    data: null
+        '504':
+          description: '504001: 等待上游超时'
+          headers:
+            X-Request-ID:
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: ^[A-Za-z0-9_.:-]+$
+                example: ref_001
+              required: true
+              description: 响应请求追踪号
+            Cache-Control:
+              schema:
+                const: no-store
+              required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                additionalProperties: false
+                properties:
+                  code:
+                    type: integer
+                    enum:
+                    - 504001
+                  message:
+                    type: string
+                    minLength: 1
+                  data:
+                    type: 'null'
+              examples:
+                '504001':
+                  value:
+                    code: 504001
+                    message: 等待上游超时
+                    data: null
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TargetWorkerRuntimeAuthorizationInput'
+            examples:
+              issue:
+                value:
+                  tenant_ref: tenant_001
+                  environment_ref: test
+                  lane_key: main
+                  worker_ref: worker_instance_001
+                  employee_id: employee_001
+                  project_ref: project_001
+                  task_id: task_bg_001
+                  attempt_id: attempt_bg_001
+                  claim_id: claim_bg_001
+                  epoch: 2
+                  effective_runtime_config_ref:
+                    id: effective_bg_001
+                    version_id: v2
+                    digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+                  holder_proof_ref: holder_001
+                  audience: models
+                  credential_id: ''
+                  delegation_ref: ''
+                  phase: ISSUE
+                  expected_policy_revision: ''
+                  target_kind: MODEL_GATEWAY
+                  resource_ids: []
+              exchange:
+                value:
+                  tenant_ref: tenant_001
+                  environment_ref: test
+                  lane_key: main
+                  worker_ref: worker_instance_001
+                  employee_id: employee_001
+                  project_ref: project_001
+                  task_id: task_bg_001
+                  attempt_id: attempt_bg_001
+                  claim_id: claim_bg_001
+                  epoch: 2
+                  effective_runtime_config_ref:
+                    id: effective_bg_001
+                    version_id: v2
+                    digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+                  holder_proof_ref: holder_001
+                  audience: models
+                  credential_id: ''
+                  delegation_ref: runtime_delegation_001
+                  phase: EXCHANGE
+                  delegation_expires_at: '2026-12-27T00:20:00Z'
+                  expected_policy_revision: policy_001
+                  target_kind: MODEL_GATEWAY
+                  resource_ids: []
+              renew:
+                value:
+                  tenant_ref: tenant_001
+                  environment_ref: test
+                  lane_key: main
+                  worker_ref: worker_instance_001
+                  employee_id: employee_001
+                  project_ref: project_001
+                  task_id: task_bg_001
+                  attempt_id: attempt_bg_001
+                  claim_id: claim_bg_001
+                  epoch: 2
+                  effective_runtime_config_ref:
+                    id: effective_bg_001
+                    version_id: v2
+                    digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+                  holder_proof_ref: holder_001
+                  audience: models
+                  credential_id: original_credential
+                  delegation_ref: runtime_delegation_001
+                  phase: RENEW
+                  delegation_expires_at: '2026-12-27T00:20:00Z'
+                  expected_policy_revision: policy_001
+                  target_kind: MODEL_GATEWAY
+                  resource_ids: []
+              verify:
+                value:
+                  tenant_ref: tenant_001
+                  environment_ref: test
+                  lane_key: main
+                  worker_ref: worker_instance_001
+                  employee_id: employee_001
+                  project_ref: project_001
+                  task_id: task_bg_001
+                  attempt_id: attempt_bg_001
+                  claim_id: claim_bg_001
+                  epoch: 2
+                  effective_runtime_config_ref:
+                    id: effective_bg_001
+                    version_id: v2
+                    digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+                  holder_proof_ref: holder_001
+                  audience: models
+                  credential_id: original_credential
+                  delegation_ref: runtime_delegation_001
+                  delegation_expires_at: '2026-12-27T00:20:00Z'
+                  expected_policy_revision: policy_001
+                  target_kind: MODEL_GATEWAY
+                  resource_ids: []
+components:
+  securitySchemes:
+    workerRuntime:
+      type: http
+      scheme: bearer
+      description: 独立Worker工作负载受众；不得代理桌面领取、管理审批或使用人工身份凭据
+    workerWorkloadMTLS:
+      type: mutualTLS
+      description: TLS 1.3；验证 Worker 工作负载并核对短期凭据的证书绑定。
+    taskRecovery:
+      type: http
+      scheme: bearer
+      description: 独立 BACKGROUND Worker 直读执行绑定受众；短期凭据绑定原 Worker 叶证书及执行围栏，在线验真。
+    runtimeRead:
+      type: http
+      scheme: bearer
+      description: 独立 BACKGROUND EXECUTE Worker 直读锁版配置受众；短期凭据绑定原 Worker 叶证书及执行围栏，在线验真。
+    identityRuntimePeer:
+      type: mutualTLS
+      description: 专用身份服务固定叶证书，禁止代理转发身份头。
+  schemas:
+    P0WorkerPullResult:
+      oneOf:
+      - type: object
+        properties:
+          claim:
+            $ref: '#/components/schemas/Claim'
+          input:
+            $ref: '#/components/schemas/P0BackgroundTaskInput'
+          effective_runtime_config_ref:
+            $ref: '#/components/schemas/TargetEffectiveConfigRef'
+        required:
+        - claim
+        - input
+        - effective_runtime_config_ref
+        additionalProperties: false
+      - type: object
+        properties:
+          claim:
+            type: 'null'
+          input:
+            type: 'null'
+          effective_runtime_config_ref:
+            type: 'null'
+        required:
+        - claim
+        - input
+        - effective_runtime_config_ref
+        additionalProperties: false
+      description: P0-BG 领取；获领只返回单模型配置和空资源选集，空轮询保持三个 null。
+    Claim:
+      type: object
+      properties:
+        claim_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        task_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        attempt_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        epoch:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          example: 1
+        expires_at:
+          type: string
+          format: date-time
+          example: '2026-12-19T12:00:00Z'
+        delegation_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+      required:
+      - claim_id
+      - task_id
+      - attempt_id
+      - epoch
+      - expires_at
+      - delegation_ref
+      additionalProperties: false
+      description: 本人受管设备当前租约；delegation_ref是短期受众限定委托引用，不是运行凭据正文。
+    P0BackgroundTaskInput:
+      description: P0-BG 只允许单模型、空运行资源选集。锁定配置和实际准入亦需验证。
+      allOf:
+      - $ref: '#/components/schemas/WorkerTaskInput'
+      - properties:
+          runtime_resources:
+            maxItems: 0
+    WorkerTaskInput:
+      allOf:
+      - $ref: '#/components/schemas/TaskInput'
+      - properties:
+          execution_mode:
+            const: BACKGROUND
+    TaskInput:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - OPEN_TASK
+          - REQUIREMENT
+        project_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        instruction:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          example: 示例说明
+        material_refs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ref'
+          maxItems: 100
+        execution_mode:
+          type: string
+          enum:
+          - LOCAL
+          - BACKGROUND
+        runtime_config_ref:
+          $ref: '#/components/schemas/RuntimeConfigRef'
+        runtime_resources:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuntimeResourceSelection'
+          maxItems: 100
+          uniqueItems: true
+          description: 按资源 ID 唯一；不得以不同版本、摘要或类型重复选择同一资源。
+          x-unique-resource-id: true
+      required:
+      - kind
+      - instruction
+      - material_refs
+      - execution_mode
+      - runtime_config_ref
+      - runtime_resources
+      additionalProperties: false
+      description: runtime_config_ref是目录基础模型引用；runtime_resources为显式选集，空数组表示未选，禁止按latest、静默启用、替换或降级。REQUIREMENT必须关联项目。
+      if:
+        properties:
+          kind:
+            const: REQUIREMENT
+        required:
+        - kind
+      then:
+        required:
+        - project_ref
+    Ref:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        version_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        digest:
+          type: string
+          pattern: ^sha256:[a-f0-9]{64}$
+          example: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      required:
+      - id
+      - version_id
+      - digest
+      additionalProperties: false
+      description: 不可变版本引用；由权威源校验，不能只按名称关联。
+    RuntimeConfigRef:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        version_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        digest:
+          type: string
+          pattern: ^sha256:[a-f0-9]{64}$
+          example: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      required:
+      - id
+      - version_id
+      - digest
+      additionalProperties: false
+      description: 仅由任务中心解析的不可变引用。目录返回基础配置；解析后配置锁定基础模型、执行范围、所选资源及依赖、允许工具和绑定代次。引用不是凭据，不含上游地址或厂商Key。
+    RuntimeResourceSelection:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - SKILL
+          - MCP
+          - PLUGIN
+        resource_ref:
+          $ref: '#/components/schemas/Ref'
+        tool_keys:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          maxItems: 100
+          uniqueItems: true
+      required:
+      - kind
+      - resource_ref
+      - tool_keys
+      additionalProperties: false
+      description: 单项显式选择：资源ID、确切版本及摘要。MCP至少一个工具；Skill/插件该字段为空，其传递依赖不得扩大已选MCP工具范围。
+      if:
+        properties:
+          kind:
+            const: MCP
+      then:
+        properties:
+          tool_keys:
+            minItems: 1
+      else:
+        properties:
+          tool_keys:
+            maxItems: 0
+    WorkerPullInput:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    TaskExecutionBinding:
+      type: object
+      properties:
+        task_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        attempt_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        claim_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        epoch:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        execution_mode:
+          const: BACKGROUND
+        worker_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        delegation_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        expires_at:
+          type: string
+          format: date-time
+        effective_runtime_config_ref:
+          $ref: '#/components/schemas/TargetEffectiveConfigRef'
+        tenant_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        employee_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        project_ref:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          - type: 'null'
+        environment_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        lane_key:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+      required:
+      - task_id
+      - attempt_id
+      - claim_id
+      - epoch
+      - execution_mode
+      - worker_ref
+      - delegation_ref
+      - expires_at
+      - effective_runtime_config_ref
+      - tenant_ref
+      - employee_id
+      - project_ref
+      - environment_ref
+      - lane_key
+      additionalProperties: false
+    Runtime_EffectiveRuntimeConfig:
+      type: object
+      properties:
+        effective_runtime_config_ref:
+          $ref: '#/components/schemas/TargetEffectiveConfigRef'
+        base_runtime_config_ref:
+          $ref: '#/components/schemas/Runtime_RuntimeConfigRef'
+        model_resource_ref:
+          $ref: '#/components/schemas/Runtime_Ref'
+        logical_model_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        runtime_resources:
+          type: array
+          items:
+            $ref: '#/components/schemas/Runtime_RuntimeResourceSelection'
+          maxItems: 0
+          uniqueItems: true
+          description: 按资源 ID 唯一；不得以不同版本、摘要或类型重复选择同一资源。
+          x-unique-resource-id: true
+        dependency_refs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Runtime_Ref'
+          maxItems: 100
+          uniqueItems: true
+        binding_fences:
+          type: array
+          items:
+            $ref: '#/components/schemas/Runtime_RuntimeBindingFence'
+          minItems: 1
+          maxItems: 201
+          uniqueItems: true
+        engine:
+          const: HARNESS
+        execution_mode:
+          const: BACKGROUND
+        project_ref:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          - type: 'null'
+        environment_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        lane_key:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        binding_generation_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        preview_expires_at:
+          type: string
+          format: date-time
+        harness_plan:
+          $ref: '#/components/schemas/Runtime_HarnessPlan'
+      required:
+      - effective_runtime_config_ref
+      - base_runtime_config_ref
+      - model_resource_ref
+      - logical_model_id
+      - runtime_resources
+      - dependency_refs
+      - binding_fences
+      - engine
+      - execution_mode
+      - project_ref
+      - environment_ref
+      - lane_key
+      - binding_generation_ref
+      - preview_expires_at
+      - harness_plan
+      additionalProperties: false
+    Runtime_RuntimeConfigRef:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        version_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        digest:
+          type: string
+          pattern: ^sha256:[a-f0-9]{64}$
+          example: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      required:
+      - id
+      - version_id
+      - digest
+      additionalProperties: false
+      description: 仅由Governance解析的不可变引用。目录返回基础配置；解析后配置锁定基础模型、执行范围、所选资源及依赖、允许工具和绑定代次。引用不是凭据，不含上游地址或厂商Key。
+    Runtime_Ref:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        version_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        digest:
+          type: string
+          pattern: ^sha256:[a-f0-9]{64}$
+          example: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      required:
+      - id
+      - version_id
+      - digest
+      additionalProperties: false
+      description: 不可变版本引用；由权威源校验，不能只按名称关联。
+    Runtime_RuntimeResourceSelection:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - SKILL
+          - MCP
+          - PLUGIN
+        resource_ref:
+          $ref: '#/components/schemas/Runtime_Ref'
+        tool_keys:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          maxItems: 100
+          uniqueItems: true
+      required:
+      - kind
+      - resource_ref
+      - tool_keys
+      additionalProperties: false
+      description: 单项显式选择：资源ID、确切版本及摘要。MCP至少一个工具；Skill/插件该字段为空，其传递依赖不得扩大已选MCP工具范围。
+      if:
+        properties:
+          kind:
+            const: MCP
+      then:
+        properties:
+          tool_keys:
+            minItems: 1
+      else:
+        properties:
+          tool_keys:
+            maxItems: 0
+    Runtime_RuntimeBindingFence:
+      type: object
+      properties:
+        resource_ref:
+          $ref: '#/components/schemas/Runtime_Ref'
+        binding_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        generation:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          example: 1
+      required:
+      - resource_ref
+      - binding_id
+      - generation
+      additionalProperties: false
+    Runtime_HarnessPlan:
+      type: object
+      properties:
+        schema_version:
+          type: integer
+          const: 1
+        runtime_profile_ref:
+          $ref: '#/components/schemas/Runtime_Ref'
+        platform_prompt_ref:
+          $ref: '#/components/schemas/Runtime_Ref'
+        enterprise_template_ref:
+          anyOf:
+          - $ref: '#/components/schemas/Runtime_Ref'
+          - type: 'null'
+        template_vars:
+          type: object
+          maxProperties: 16
+          propertyNames:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          additionalProperties:
+            anyOf:
+            - type: string
+              minLength: 1
+              maxLength: 128
+              pattern: ^[A-Za-z0-9_.:-]+$
+              example: ref_001
+            - type: boolean
+            - type: integer
+              minimum: -1000000000
+              maximum: 1000000000
+        builtin_tool_keys:
+          type: array
+          maxItems: 0
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+        artifact_fences:
+          type: array
+          items:
+            $ref: '#/components/schemas/Runtime_RuntimeBindingFence'
+          minItems: 2
+          maxItems: 3
+          uniqueItems: true
+      required:
+      - schema_version
+      - runtime_profile_ref
+      - platform_prompt_ref
+      - enterprise_template_ref
+      - template_vars
+      - builtin_tool_keys
+      - artifact_fences
+      additionalProperties: false
+      description: 仅锁定运行配置、提示词和可选企业模板的引用及标量变量，不包含正文、凭据或授予执行权。围栏按运行配置、平台提示词、可选企业模板排序，并与这些引用逐项一致；服务端独立核验引用、摘要和授权。
+      if:
+        properties:
+          enterprise_template_ref:
+            type: 'null'
+      then:
+        properties:
+          template_vars:
+            maxProperties: 0
+          artifact_fences:
+            maxItems: 2
+      else:
+        properties:
+          artifact_fences:
+            minItems: 3
+    Task:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        kind:
+          type: string
+          enum:
+          - OPEN_TASK
+          - REQUIREMENT
+          - WORKFLOW
+          - DEVELOPMENT
+        project_ref:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          - type: 'null'
+        status:
+          type: string
+          enum:
+          - QUEUED
+          - RUNNING
+          - WAITING_APPROVAL
+          - WAITING_EXTERNAL
+          - RECOVERING
+          - CANCEL_REQUESTED
+          - RECONCILING
+          - SUCCEEDED
+          - FAILED
+          - CANCELLED
+        stage:
+          type: string
+          minLength: 1
+          maxLength: 256
+          example: 示例名称
+        attempt_id:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          - type: 'null'
+        execution_mode:
+          type: string
+          enum:
+          - LOCAL
+          - BACKGROUND
+        operation_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        material_refs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ref'
+          maxItems: 100
+        artifact_refs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ref'
+          maxItems: 100
+        snapshot_sequence:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          example: 1
+        updated_at:
+          type: string
+          format: date-time
+          example: '2026-12-19T12:00:00Z'
+        allowed_actions:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          maxItems: 100
+        runtime_profile:
+          type: string
+          enum:
+          - MODEL
+          - TEMPLATE_NODES
+          - NO_MODEL
+        runtime_config_ref:
+          anyOf:
+          - $ref: '#/components/schemas/RuntimeConfigRef'
+          - type: 'null'
+      required:
+      - id
+      - kind
+      - project_ref
+      - status
+      - stage
+      - attempt_id
+      - execution_mode
+      - operation_id
+      - material_refs
+      - artifact_refs
+      - snapshot_sequence
+      - updated_at
+      - allowed_actions
+      - runtime_profile
+      - runtime_config_ref
+      additionalProperties: false
+      description: 任务中心权威快照；业务阶段与运行状态分开；operation_id不要求等于id。snapshot_sequence是与快照一致的最后已反映任务事件序号，无事件为0。 图2B：仅投影当前获准交付的确切成果，排队或待核对时artifact_refs为空。执行、停止、适用结算或成果证据未确认不得接纳成功；事件和操作回执不授予下载权。
+      allOf:
+      - if:
+          properties:
+            runtime_profile:
+              const: MODEL
+        then:
+          properties:
+            runtime_config_ref:
+              $ref: '#/components/schemas/RuntimeConfigRef'
+        else:
+          properties:
+            runtime_config_ref:
+              type: 'null'
+      - if:
+          properties:
+            kind:
+              enum:
+              - OPEN_TASK
+              - REQUIREMENT
+        then:
+          properties:
+            runtime_profile:
+              const: MODEL
+      - if:
+          properties:
+            kind:
+              const: WORKFLOW
+        then:
+          properties:
+            runtime_profile:
+              enum:
+              - TEMPLATE_NODES
+              - NO_MODEL
+      - if:
+          properties:
+            kind:
+              const: DEVELOPMENT
+        then:
+          properties:
+            runtime_profile:
+              enum:
+              - MODEL
+              - NO_MODEL
+      - if:
+          properties:
+            status:
+              enum:
+              - QUEUED
+              - RECONCILING
+        then:
+          properties:
+            artifact_refs:
+              maxItems: 0
+    TargetEffectiveConfigRef:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        version_id:
+          type: string
+          const: v2
+        digest:
+          type: string
+          pattern: ^sha256:[a-f0-9]{64}$
+          example: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      required:
+      - id
+      - version_id
+      - digest
+      additionalProperties: false
+      description: 后台目标档不可变生效配置 v2；与计划、精确选集及原摘要一致。
+    TargetWorkerRuntimeAuthorizationInput:
+      oneOf:
+      - type: object
+        properties:
+          tenant_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          environment_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          lane_key:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          worker_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          holder_proof_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          employee_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          project_ref:
+            anyOf:
+            - type: string
+              minLength: 1
+              maxLength: 128
+              pattern: ^[A-Za-z0-9_.:-]+$
+              example: ref_001
+            - type: 'null'
+          task_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          attempt_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          claim_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          epoch:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+          effective_runtime_config_ref:
+            $ref: '#/components/schemas/TargetEffectiveConfigRef'
+          audience:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          credential_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          delegation_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          expected_policy_revision:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          target_kind:
+            const: MODEL_GATEWAY
+          resource_ids:
+            type: array
+            maxItems: 0
+            items:
+              type: string
+              minLength: 1
+              maxLength: 128
+              pattern: ^[A-Za-z0-9_.:-]+$
+              example: ref_001
+          delegation_expires_at:
+            type: string
+            format: date-time
+            description: Identity 持久原委托真实绝对截止，从原记录取得，不接受 Worker 自报。
+        required:
+        - tenant_ref
+        - environment_ref
+        - lane_key
+        - worker_ref
+        - holder_proof_ref
+        - employee_id
+        - project_ref
+        - task_id
+        - attempt_id
+        - claim_id
+        - epoch
+        - effective_runtime_config_ref
+        - audience
+        - credential_id
+        - delegation_ref
+        - expected_policy_revision
+        - target_kind
+        - resource_ids
+        - delegation_expires_at
+        additionalProperties: false
+      - type: object
+        properties:
+          tenant_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          environment_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          lane_key:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          worker_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          holder_proof_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          employee_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          project_ref:
+            anyOf:
+            - type: string
+              minLength: 1
+              maxLength: 128
+              pattern: ^[A-Za-z0-9_.:-]+$
+              example: ref_001
+            - type: 'null'
+          task_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          attempt_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          claim_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          epoch:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+          effective_runtime_config_ref:
+            $ref: '#/components/schemas/TargetEffectiveConfigRef'
+          audience:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          credential_id:
+            const: ''
+          delegation_ref:
+            const: ''
+          expected_policy_revision:
+            const: ''
+          phase:
+            const: ISSUE
+          target_kind:
+            const: MODEL_GATEWAY
+          resource_ids:
+            type: array
+            maxItems: 0
+            items:
+              type: string
+              minLength: 1
+              maxLength: 128
+              pattern: ^[A-Za-z0-9_.:-]+$
+              example: ref_001
+        required:
+        - tenant_ref
+        - environment_ref
+        - lane_key
+        - worker_ref
+        - holder_proof_ref
+        - employee_id
+        - project_ref
+        - task_id
+        - attempt_id
+        - claim_id
+        - epoch
+        - effective_runtime_config_ref
+        - audience
+        - credential_id
+        - delegation_ref
+        - expected_policy_revision
+        - phase
+        - target_kind
+        - resource_ids
+        additionalProperties: false
+      - type: object
+        properties:
+          tenant_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          environment_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          lane_key:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          worker_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          holder_proof_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          employee_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          project_ref:
+            anyOf:
+            - type: string
+              minLength: 1
+              maxLength: 128
+              pattern: ^[A-Za-z0-9_.:-]+$
+              example: ref_001
+            - type: 'null'
+          task_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          attempt_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          claim_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          epoch:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+          effective_runtime_config_ref:
+            $ref: '#/components/schemas/TargetEffectiveConfigRef'
+          audience:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          credential_id:
+            const: ''
+          delegation_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          expected_policy_revision:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          phase:
+            const: EXCHANGE
+          target_kind:
+            const: MODEL_GATEWAY
+          resource_ids:
+            type: array
+            maxItems: 0
+            items:
+              type: string
+              minLength: 1
+              maxLength: 128
+              pattern: ^[A-Za-z0-9_.:-]+$
+              example: ref_001
+          delegation_expires_at:
+            type: string
+            format: date-time
+            description: Identity 持久原委托真实绝对截止，从原记录取得，不接受 Worker 自报。
+        required:
+        - tenant_ref
+        - environment_ref
+        - lane_key
+        - worker_ref
+        - holder_proof_ref
+        - employee_id
+        - project_ref
+        - task_id
+        - attempt_id
+        - claim_id
+        - epoch
+        - effective_runtime_config_ref
+        - audience
+        - credential_id
+        - delegation_ref
+        - expected_policy_revision
+        - phase
+        - target_kind
+        - resource_ids
+        - delegation_expires_at
+        additionalProperties: false
+      - type: object
+        properties:
+          tenant_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          environment_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          lane_key:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          worker_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          holder_proof_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          employee_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          project_ref:
+            anyOf:
+            - type: string
+              minLength: 1
+              maxLength: 128
+              pattern: ^[A-Za-z0-9_.:-]+$
+              example: ref_001
+            - type: 'null'
+          task_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          attempt_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          claim_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          epoch:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+          effective_runtime_config_ref:
+            $ref: '#/components/schemas/TargetEffectiveConfigRef'
+          audience:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          credential_id:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          delegation_ref:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          expected_policy_revision:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+            example: ref_001
+          phase:
+            const: RENEW
+          target_kind:
+            const: MODEL_GATEWAY
+          resource_ids:
+            type: array
+            maxItems: 0
+            items:
+              type: string
+              minLength: 1
+              maxLength: 128
+              pattern: ^[A-Za-z0-9_.:-]+$
+              example: ref_001
+          delegation_expires_at:
+            type: string
+            format: date-time
+            description: Identity 持久原委托真实绝对截止，从原记录取得，不接受 Worker 自报。
+        required:
+        - tenant_ref
+        - environment_ref
+        - lane_key
+        - worker_ref
+        - holder_proof_ref
+        - employee_id
+        - project_ref
+        - task_id
+        - attempt_id
+        - claim_id
+        - epoch
+        - effective_runtime_config_ref
+        - audience
+        - credential_id
+        - delegation_ref
+        - expected_policy_revision
+        - phase
+        - target_kind
+        - resource_ids
+        - delegation_expires_at
+        additionalProperties: false
+    TargetWorkerRuntimeAuthorizationResult:
+      type: object
+      properties:
+        request:
+          $ref: '#/components/schemas/TargetWorkerRuntimeAuthorizationInput'
+        authorization_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        policy_revision:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          example: ref_001
+        delegation_not_after:
+          type: string
+          format: date-time
+          description: 仅 ISSUE 返回；任务中心固定签发上界，不是执行许可。
+      required:
+      - request
+      - authorization_ref
+      - policy_revision
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            request:
+              properties:
+                phase:
+                  const: ISSUE
+              required:
+              - phase
+        then:
+          required:
+          - delegation_not_after
+        else:
+          not:
+            required:
+            - delegation_not_after
+    TargetWorkerRegistration:
+      type: object
+      description: 部署权威内部登记快照候选，不是 HTTP 路由或 Worker 请求。任务中心在领取事务复核权威来源、版本、slot 唯一性及有效期；实际创建独立复验。时间及跨记录容量约束需运行时核验。
+        固定登记与可刷新预检分离。原登记及 slot 和契约档按 run_key 持久绑定，禁止修改、改档或跨修订重用容量凭证。
+      required:
+      - worker_ref
+      - registration_ref
+      - tenant_id
+      - environment_ref
+      - lane_ref
+      - capacity_pool_ref
+      - capacity_asset_ref
+      - slot_ref
+      - preflight_evidence_ref
+      - registration_revision
+      - backend
+      - runtime_profile_ref
+      - platform_prompt_ref
+      - eligible_tiers
+      - resource_limits
+      - status
+      - registration_expires_at
+      - observed_at
+      - valid_until
+      - contract_profile
+      additionalProperties: false
+      properties:
+        worker_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+        registration_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          description: 全局唯一不可变登记修订引用；不能指向 latest；预检刷新沿用原引用。
+        tenant_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+        environment_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+        lane_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+        capacity_pool_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+        capacity_asset_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+        slot_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          description: 原独占执行位；旧占位未可靠释放不得重分配。
+        preflight_evidence_ref:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_.:-]+$
+          description: 独立绑定原登记修订的预检事实，刷新不改固定修订，观察时点严格前进。
+        registration_revision:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: 同一逻辑 Worker 单调递增的固定登记修订；固定事实变化生成新 ref。
+        backend:
+          enum:
+          - DOCKER_GVISOR
+          - KUBERNETES_GVISOR
+        runtime_profile_ref:
+          $ref: '#/components/schemas/Ref'
+        platform_prompt_ref:
+          $ref: '#/components/schemas/Ref'
+          description: 原登记修订绑定的批准宿主只读制品正文 Ref；必须与计划及实时发布围栏一致。变更建新登记修订，仅刷新预检不得改变。
+        eligible_tiers:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: ^[A-Za-z0-9_.:-]+$
+        resource_limits:
+          type: object
+          required:
+          - cpu_millis
+          - memory_bytes
+          - ephemeral_storage_bytes
+          - max_pids
+          - max_wall_seconds
+          additionalProperties: false
+          properties:
+            cpu_millis:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+            memory_bytes:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+            ephemeral_storage_bytes:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+            max_pids:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+            max_wall_seconds:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+        status:
+          enum:
+          - ACTIVE
+          - DISABLED
+          description: DISABLED 对原修订不可逆，迟到预检不恢复资格。
+        registration_expires_at:
+          type: string
+          format: date-time
+        observed_at:
+          type: string
+          format: date-time
+        valid_until:
+          type: string
+          format: date-time
+        contract_profile:
+          type: string
+          const: P0_BG_TARGET_V1
+          description: 部署权威固定契约档；非 Worker 请求字段。
+x-review-status: JOINT_REVIEW_REQUIRED
+x-contract-profile:
+  value: P0_BG_TARGET_V1
+  authority: 实际认证的工作负载与唯一受管不可变登记；初次领取先选档后验请求，原轮询决定（含确空）及领取事务持久锁定原档和登记修订。
+  selection: 后续读取、授权、续租、事件、结果及部署交接使用原 run_key 持久档；缺字段、Header、phase、版本或失败均不回退 PILOT。档位不构成新的幂等命名空间。
+  migration: 仅已处置旧意图与占位后的新登记、新意图可迁移；回滚不重解释原档，保留原档恢复。
+  requestField: false

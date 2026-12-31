@@ -1,0 +1,626 @@
+openapi: 3.1.0
+info:
+  title: 大树任务中心与计量交接（P0-BG 正式目标协议）
+  version: 1.0.0
+  description: 2026-12-26 正式设计基线中的独立交接契约，不注册路由，不改变原 18 项或公开接口。按 x-owner 归属既有宿主；逻辑身份标签须映射真实工作负载后方可启用。每次先验证当前工作负载、目标动作、可信租户环境及原对象；不接受自报身份、未知参数、重复字段或 GET 请求体。
+servers: [{url: /internal/v1}]
+x-contract-status: FORMAL_DESIGN_BASELINE
+x-baseline-version: '1.0'
+x-baseline-date: '2026-12-26'
+x-activation-status: INTEGRATION_REQUIRED
+x-permission-action-status: JOINT_REGISTRATION_REQUIRED
+x-p0-bg-normal-flow:
+  root_preparation: 可信且匹配的 READY 进入本域派发复验，无须额外查证；未知时按原准备标识恢复。父子任务和重试共用原根账户。
+  invocation_gate: 可信且匹配的首次 OPEN 进入本域授权复验，无须额外查证；未知时用原初始化键恢复。旧回执不得覆盖当前领取、纪元、取消或关闭意图。
+  admission: 正常只走一次合并准入，不串行预检、费率预览或兼容分步写；保留计量事务内核验和网关终验。
+  closure: 可信且匹配的 200 CLOSED 完整集合直接核对计量快照；202 CLOSING 或响应未知才读网关闭合状态。不以 NEVER_OPENED 当作已纳管空集。
+  unknown_admission: 仅对可能已发起且结果未知的成员走原调用权威查证及 H-03 裁决，不进入正常调用链路。
+x-p0-bg-authorization:
+  description: >-
+    首期联审矩阵，键为接收端路由确定的 operationId。mTLS 和工作负载绑定的短期宿主 Bearer 均须成立；
+    复用既有签发及验真，动作由接收端按当前调用主体判定，不按操作另建签发流程。
+    audience_host、allowed_callers 为联审逻辑标识，不是正式凭据值或新增账号；映射未确认时不放行。
+    所有请求（含重放）先验主体、动作、可信租户环境和对象；读权限不能继承写权限。
+    LIVE_TASK 须验当前任务委托和有效执行绑定；CURRENT_FACT 须验当前领域权威事实但不新增员工委托；
+    HISTORICAL 不要求旧租约或员工委托仍有效，不赋予执行或发送权。网关现有出站前终验保持不变。
+  default: DENY
+  operations:
+    readRootBudgetBasis: {audience_host: dashu-task, allowed_callers: [metering-budget-preparer], mode: CURRENT_FACT, object_scope: 已受理原根任务及当前依据}
+    prepareRootBudget: {audience_host: dashu-metering, allowed_callers: [task-dispatcher], mode: CURRENT_FACT, object_scope: 原根任务／准备标识／原键及依据版本}
+    readRootBudgetPreparation: {audience_host: dashu-metering, allowed_callers: [task-budget-reader], mode: HISTORICAL, object_scope: 原准备标识及根任务}
+    readExecutionRootBudgetBinding: {audience_host: dashu-task, allowed_callers: [metering-admission], mode: CURRENT_FACT, object_scope: 当前原四元组及根关系}
+    readAttemptMeteringFacts: {audience_host: dashu-metering, allowed_callers: [task-terminal-reader], mode: HISTORICAL, object_scope: 原四元组及本域计量快照}
+    initializeAttemptInvocationGate: {audience_host: model-gateway-adapter, allowed_callers: [task-execution-authorizer], mode: CURRENT_FACT, object_scope: 当前持久领取／原四元组及准备意图}
+    closeAttemptInvocations: {audience_host: model-gateway-adapter, allowed_callers: [task-terminal-acceptor, task-terminal-recovery], mode: HISTORICAL, object_scope: 原四元组及权威接纳或恢复意图}
+    readAttemptInvocationClosure: {audience_host: model-gateway-adapter, allowed_callers: [task-terminal-reader], mode: HISTORICAL, object_scope: 原四元组及关闭记录}
+    readClosedAdmissionMember: {audience_host: model-gateway-adapter, allowed_callers: [metering-admission-finalizer], mode: HISTORICAL, object_scope: 原网关／关闭绑定与单成员}
+    finalizeUnknownBackgroundAdmission: {audience_host: dashu-metering, allowed_callers: [managed-egress-gateway], mode: HISTORICAL, object_scope: 原绑定及已发起或可能已发起准入的原成员／可信关闭事实}
+    reserveAndAdmitBackgroundInvocation: {audience_host: dashu-metering, allowed_callers: [managed-egress-gateway], mode: LIVE_TASK, object_scope: 当前原四元组／落定模型及调用请求绑定}
+    readReservation: {audience_host: dashu-metering, allowed_callers: [managed-egress-gateway, metering-reconciler], mode: HISTORICAL, object_scope: 原调用及原预占}
+    reconcileInvocation: {audience_host: dashu-metering, allowed_callers: [metering-reconciler], mode: HISTORICAL, object_scope: 原调用／占额及获权证据来源}
+    settleInvocation: {audience_host: dashu-metering, allowed_callers: [authorized-receipt-adapter, metering-reconciler], mode: HISTORICAL, object_scope: 原调用和可信最终用量回执}
+    releaseInvocation: {audience_host: dashu-metering, allowed_callers: [managed-egress-gateway, metering-reconciler], mode: HISTORICAL, object_scope: 原调用／各原账户及权威释放证据}
+    readInvocationMeteringEvidence: {audience_host: model-gateway-adapter, allowed_callers: [metering-reconciler, metering-settlement, metering-release], mode: HISTORICAL, object_scope: 原受管网关及单个已准入调用的计量证据}
+paths:
+  /tasks/{task_id}/root-budget-basis:
+    get:
+      operationId: readRootBudgetBasis
+      x-owner: dashu-task
+      description: 仅供计量核验已持久受理的根任务及其当前预算依据。task_id 必须就是根任务；不需要领取。失效、取消、未确认或错版不能返回可用依据。
+      security: [{peer: [], basisRead: []}]
+      parameters: &taskParams
+        - {$ref: '#/components/parameters/Task'}
+        - &request {$ref: '#/components/parameters/Request'}
+        - &trace {$ref: '#/components/parameters/Trace'}
+        - &state {$ref: '#/components/parameters/TraceState'}
+      responses:
+        '200':
+          description: 任务权威的当前政策结果，不含账户或发送许可。
+          headers: &headers
+            X-Request-ID: {required: true, schema: {$ref: '#/components/schemas/Id'}}
+            Cache-Control: {required: true, schema: {const: no-store}}
+          content:
+            application/json:
+              schema: {allOf: [{$ref: '#/components/schemas/Success'}, {properties: {data: {$ref: '#/components/schemas/Basis'}}}]}
+              example: {code: 0, message: success, data: &basis {root_task_id: root_01, basis_ref: budget_01, basis_version: v1, applicability: APPLICABLE, currency: CNY, limit: '100.00'}}
+        '400': &bad {$ref: '#/components/responses/Bad'}
+        '401': &auth {$ref: '#/components/responses/Auth'}
+        '403': &denied {$ref: '#/components/responses/Denied'}
+        '404': &missing {$ref: '#/components/responses/Missing'}
+        '409': &conflict {$ref: '#/components/responses/Conflict'}
+        '500': &fault {$ref: '#/components/responses/Fault'}
+        '503': &unavailable {$ref: '#/components/responses/Unavailable'}
+        '504': &timeout {$ref: '#/components/responses/Timeout'}
+  /tasks/{task_id}/attempts/{attempt_id}/root-budget-binding:
+    get:
+      operationId: readExecutionRootBudgetBinding
+      x-owner: dashu-task
+      description: 计量在合并准入时按原四元组在线核对当前后台执行绑定及真实根关系，不复用配置引导权限。错绑、旧纪元或失效拒绝；仅权威明确不适用才可不命中根账户。不能代替全账户事务核验。
+      security: [{peer: [], bindingRead: []}]
+      parameters: &executionParams
+        - {$ref: '#/components/parameters/Task'}
+        - {$ref: '#/components/parameters/Attempt'}
+        - {$ref: '#/components/parameters/Claim'}
+        - {$ref: '#/components/parameters/Epoch'}
+        - *request
+        - *trace
+        - *state
+      responses:
+        '200':
+          description: 当前有效绑定和同一权威读取下的根预算依据。
+          headers: *headers
+          content:
+            application/json:
+              schema: {allOf: [{$ref: '#/components/schemas/Success'}, {properties: {data: {$ref: '#/components/schemas/RootBinding'}}}]}
+              example: {code: 0, message: success, data: {binding: &binding {task_id: child_01, attempt_id: att_01, claim_id: claim_01, epoch: 1}, basis: *basis}}
+        '400': *bad
+        '401': *auth
+        '403': *denied
+        '404': *missing
+        '409': *conflict
+        '500': *fault
+        '503': *unavailable
+        '504': *timeout
+  /root-budget-preparations/{preparation_id}:
+    post:
+      operationId: prepareRootBudget
+      x-owner: dashu-metering
+      description: 任务中心仅对适用根费用预算发起。原标识和原键绑定原依据；先验权再查幂等。首次按任务权威核对根、版本、适用性及批准限额；账户与准备回执同事务提交。原键重放只回原快照，不占额、不授许可。提交未知先查原标识，不换键。
+      security: [{peer: [], prepare: []}]
+      parameters:
+        - &prep {$ref: '#/components/parameters/Preparation'}
+        - *request
+        - *trace
+        - *state
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, pattern: '^[A-Za-z0-9_-]{16,128}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PreparationInput'}
+            example: {root_task_id: root_01, basis_ref: budget_01, basis_version: v1}
+      responses:
+        '200': &prepared
+          description: 原准备已提交，非实时余额或新的执行许可。响应丢失按原标识 GET。
+          headers: *headers
+          content:
+            application/json:
+              schema: {allOf: [{$ref: '#/components/schemas/Success'}, {properties: {data: {$ref: '#/components/schemas/Prepared'}}}]}
+              example: {code: 0, message: success, data: {preparation_id: prep_01, basis: *basis, account_id: acc_01, config_revision: rev_01, status: READY}}
+        '400': *bad
+        '401': *auth
+        '403': *denied
+        '404': *missing
+        '409': {$ref: '#/components/responses/WriteConflict'}
+        '500': *fault
+        '503': *unavailable
+        '504': *timeout
+    get:
+      operationId: readRootBudgetPreparation
+      x-owner: dashu-metering
+      description: 任务中心按原准备标识只读已提交回执；查无或未知不证明未提交，不允许派发。根任务及原依据须与当前权威事实核对，过期快照不能用于派发。
+      security: [{peer: [], preparationRead: []}]
+      parameters: [*prep, *request, *trace, *state]
+      responses:
+        '200': *prepared
+        '400': *bad
+        '401': *auth
+        '403': *denied
+        '404': *missing
+        '409': *conflict
+        '500': *fault
+        '503': *unavailable
+        '504': *timeout
+  /tasks/{task_id}/attempts/{attempt_id}/metering-facts:
+    get:
+      operationId: readAttemptMeteringFacts
+      x-owner: dashu-metering
+      description: 任务中心查证主体按历史绑定读取计量本域同一快照下全部原预占事实，不依赖旧租约仍有效。没有完整事实不得返回部分集合；空集合不证明未调用。逐项核对可信执行侧已关闭的调用集合；不授发送、对账或写账权限。
+      security: [{peer: [], factsRead: []}]
+      parameters: *executionParams
+      responses:
+        '200':
+          description: 当前账务事实，非任务终态；不得缓存或复用历史写回执。
+          headers: *headers
+          content:
+            application/json:
+              schema: {allOf: [{$ref: '#/components/schemas/Success'}, {properties: {data: {$ref: '#/components/schemas/AttemptFacts'}}}]}
+              example: {code: 0, message: success, data: {binding: *binding, as_of: '2026-12-26T00:01:00Z', items: [{invocation_id: inv_01, dispatch_id: dispatch_01, reservation_id: res_01, state: SETTLED, evidence_conflict: false}]}}
+        '400': *bad
+        '401': *auth
+        '403': *denied
+        '404': *missing
+        '409': *conflict
+        '500': *fault
+        '503': *unavailable
+        '504': *timeout
+  /gateway/tasks/{task_id}/attempts/{attempt_id}/invocation-gate:
+    post:
+      operationId: initializeAttemptInvocationGate
+      x-owner: model-gateway-adapter
+      description: 仅任务中心首次执行授权主体在原领取持久化后调用。网关验证当前获权主体、可信租户环境及任务中心的有效原四元组和准备意图。与关闭和调用登记按同一绑定在网关本域串行。无正文；仅当前 OPEN 才返回稳定 gate_ref；同键回读不返回历史 OPEN，不重开且不授执行、准入或发送权。
+      security: [{peer: [], gateInitialize: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Task'}
+        - {$ref: '#/components/parameters/Attempt'}
+        - {$ref: '#/components/parameters/Claim'}
+        - {$ref: '#/components/parameters/Epoch'}
+        - *request
+        - *trace
+        - *state
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, pattern: '^[A-Za-z0-9_-]{16,128}$'}}
+      responses:
+        '200':
+          description: 原门禁已持久建立且读取时仍为 OPEN；任务中心仍须复验当前纪元与关闭意图。
+          headers: *headers
+          content:
+            application/json:
+              schema: {allOf: [{$ref: '#/components/schemas/Success'}, {properties: {data: {$ref: '#/components/schemas/OpenInvocationGate'}}}]}
+              example: {code: 0, message: success, data: {binding: *binding, gate_ref: gate_01, state: OPEN}}
+        '400': *bad
+        '401': *auth
+        '403': *denied
+        '404': *missing
+        '409': {$ref: '#/components/responses/WriteConflict'}
+        '500': *fault
+        '503': *unavailable
+        '504': *timeout
+  /gateway/tasks/{task_id}/attempts/{attempt_id}/invocation-closure:
+    post:
+      operationId: closeAttemptInvocations
+      x-owner: model-gateway-adapter
+      description: 任务中心先持久登记原接纳或恢复意图后按原四元组请求单调关闭。无请求体；同键同四元组返回当前进度，不新建关闭记录。同键异参或换键冲突。与初始化、登记、启动准入及提交 SEND_INTENT 在网关本域按同一执行绑定串行；不替代停止、释放或结算证据。
+      security: [{peer: [], closureWrite: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Task'}
+        - {$ref: '#/components/parameters/Attempt'}
+        - {$ref: '#/components/parameters/Claim'}
+        - {$ref: '#/components/parameters/Epoch'}
+        - *request
+        - *trace
+        - *state
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, pattern: '^[A-Za-z0-9_-]{16,128}$'}}
+      responses:
+        '200':
+          description: CLOSED 返回已建立门禁的完整集合；NEVER_OPENED 仅确认持久禁止初始化，不证明已纳管且零调用。
+          headers: *headers
+          content:
+            application/json:
+              schema: {allOf: [{$ref: '#/components/schemas/Success'}, {properties: {data: {oneOf: [{$ref: '#/components/schemas/ClosedInvocations'}, {$ref: '#/components/schemas/NeverOpenedInvocationGate'}]}}}]}
+              examples:
+                closed: {value: &closedExample {code: 0, message: success, data: {binding: *binding, gate_ref: gate_01, closure_ref: close_01, state: CLOSED, items: [{invocation_id: inv_01, dispatch_id: dispatch_01, disposition: ADMITTED, reservation_id: res_01}]}}}
+                neverOpened: {value: &neverOpenedExample {code: 0, message: success, data: {binding: {task_id: child_02, attempt_id: att_02, claim_id: claim_02, epoch: 1}, closure_ref: close_02, state: NEVER_OPENED}}}
+        '202':
+          description: 关闭围栏已持久化，成员仍待核清；不返回部分成员，也不表示任务完成。
+          headers: *headers
+          content:
+            application/json:
+              schema: {allOf: [{$ref: '#/components/schemas/Success'}, {properties: {data: {$ref: '#/components/schemas/ClosingInvocations'}}}]}
+              example: {code: 0, message: success, data: {binding: *binding, gate_ref: gate_01, closure_ref: close_01, state: CLOSING}}
+        '400': *bad
+        '401': *auth
+        '403': *denied
+        '404': *missing
+        '409': {$ref: '#/components/responses/WriteConflict'}
+        '500': *fault
+        '503': *unavailable
+        '504': *timeout
+    get:
+      operationId: readAttemptInvocationClosure
+      x-owner: model-gateway-adapter
+      description: 按原四元组查证当前关闭状态，不推进状态、不续租。查无或不可见不证明未提交、未调用或可以另起关闭键。未知后仅按原四元组查证，必要时原键同参恢复。
+      security: [{peer: [], closureRead: []}]
+      parameters: *executionParams
+      responses:
+        '200':
+          description: 当前关闭水位；CLOSING 不返回部分成员，CLOSED 才返回完整集合；NEVER_OPENED 不提供零调用证明。
+          headers: *headers
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Success'}
+                  - properties:
+                      data:
+                        oneOf: [{$ref: '#/components/schemas/ClosingInvocations'}, {$ref: '#/components/schemas/ClosedInvocations'}, {$ref: '#/components/schemas/NeverOpenedInvocationGate'}]
+              examples:
+                closed: {value: *closedExample}
+                neverOpened: {value: *neverOpenedExample}
+        '400': *bad
+        '401': *auth
+        '403': *denied
+        '404': *missing
+        '409': *conflict
+        '500': *fault
+        '503': *unavailable
+        '504': *timeout
+  /gateway/tasks/{task_id}/attempts/{attempt_id}/invocation-closures/{closure_ref}/members/{invocation_id}:
+    get:
+      operationId: readClosedAdmissionMember
+      x-owner: model-gateway-adapter
+      description: >-
+        仅获权计量裁决工作负载可向原受管网关查证单个登记成员。网关按可信租户环境、原绑定和关闭引用，
+        从权威存储确认门禁已持久关闭，且该成员在关闭前已登记并被推进至可能已发起准入。CLOSING 即可查证，
+        CLOSED 后同一事实仍可回读；不等待集合闭合。不返回成员列表、发送许可或释放证据。
+        NEVER_OPENED 或未建立关闭事实不返回成功；缺失不证明未准入，权威不可读不得用陈旧副本兜底。
+      security: [{peer: [], closureMemberRead: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Task'}
+        - {$ref: '#/components/parameters/Attempt'}
+        - {$ref: '#/components/parameters/Claim'}
+        - {$ref: '#/components/parameters/Epoch'}
+        - {name: closure_ref, in: path, required: true, schema: {$ref: '#/components/schemas/Id'}}
+        - {name: invocation_id, in: path, required: true, schema: {$ref: '#/components/schemas/Id'}}
+        - *request
+        - *trace
+        - *state
+      responses:
+        '200':
+          description: 仅返回单成员的权威关闭事实，不说明原准入是否已提交。
+          headers: *headers
+          content:
+            application/json:
+              schema: {allOf: [{$ref: '#/components/schemas/Success'}, {properties: {data: {$ref: '#/components/schemas/ClosedAdmissionMember'}}}]}
+              example: {code: 0, message: success, data: {binding: *binding, gate_ref: gate_01, closure_ref: close_01, invocation_id: inv_01, dispatch_id: dispatch_01, request_digest: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', closure_state: CLOSING, admission_may_have_started: true}}
+        '400': *bad
+        '401': *auth
+        '403': *denied
+        '404': *missing
+        '409': *conflict
+        '500': *fault
+        '503': *unavailable
+        '504': *timeout
+  /usage/invocations/{invocation_id}/admission-finalizations:
+    post:
+      operationId: finalizeUnknownBackgroundAdmission
+      x-owner: dashu-metering
+      description: 仅登记的受管网关在持久关闭原绑定后，对日志中可能已发起准入的原调用请求终局裁决。先验当前网关、独立动作与可信租户环境；不需要旧委托。计量使用 readClosedAdmissionMember 直读原网关，逐项匹配原四元组、gate_ref、closure_ref、invocation_id、dispatch_id 和 request_digest；缺失、错绑或权威不可用均不得提交新裁决。计量按原调用唯一性与原子准入在同一本域权威事务互斥。原键同参回读原裁决，无发送许可、无扣款或释放。错绑定或换裁决键拒绝；提交未知只按原键恢复。
+      security: [{peer: [], admissionFinalize: []}]
+      parameters:
+        - {name: invocation_id, in: path, required: true, schema: {$ref: '#/components/schemas/Id'}}
+        - *request
+        - *trace
+        - *state
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, pattern: '^[A-Za-z0-9_-]{16,128}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AdmissionFinalizationInput'}
+            example: &finalizeInput
+              binding: *binding
+              gate_ref: gate_01
+              closure_ref: close_01
+              dispatch_id: dispatch_01
+              request_digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      responses:
+        '200':
+          description: 终局裁决已提交。ADMITTED 仅证明原预占已存在；NO_ADMISSION 确证未准入并永久禁止原调用迟到准入。禁止授予发送许可。
+          headers: *headers
+          content:
+            application/json:
+              schema: {allOf: [{$ref: '#/components/schemas/Success'}, {properties: {data: {$ref: '#/components/schemas/AdmissionFinalization'}}}]}
+              examples:
+                admitted:
+                  value: {code: 0, message: success, data: {<<: *finalizeInput, invocation_id: inv_01, decision_ref: decision_01, disposition: ADMITTED, reservation_id: res_01}}
+                noAdmission:
+                  value: {code: 0, message: success, data: {<<: *finalizeInput, invocation_id: inv_02, decision_ref: decision_02, dispatch_id: dispatch_02, disposition: NO_ADMISSION}}
+        '400': *bad
+        '401': *auth
+        '403': *denied
+        '404': *missing
+        '409': {$ref: '#/components/responses/WriteConflict'}
+        '500': *fault
+        '503': *unavailable
+        '504': *timeout
+  /gateway/invocations/{invocation_id}/metering-evidence:
+    get:
+      operationId: readInvocationMeteringEvidence
+      x-owner: model-gateway-adapter
+      description: >-
+        计量按原准入保存的受管宿主读取单调用权威事实，核对租户环境、执行绑定、原派发及摘要。
+        FINAL_USAGE 只返回最终原始 Token 分项，不返回计费金额；计量按原锁价核对结算声明。
+        NOT_SENT_FENCE 必须与 SEND_INTENT 互斥；FINAL_NO_CHARGE 必须有供应商最终性证据。
+        UNKNOWN 表示已知持久未决，而非依赖错误或查无记录。终局引用不可变，冲突须隔离；不授发送、结算或释放权。
+      security: [{peer: [], meteringEvidenceRead: []}]
+      parameters:
+        - {name: invocation_id, in: path, required: true, schema: {$ref: '#/components/schemas/Id'}}
+        - *request
+        - *trace
+        - *state
+      responses:
+        '200':
+          description: 单调用当前权威证据，历史终局事实可按原对象回读；不返回部分最终用量。
+          headers: *headers
+          content:
+            application/json:
+              schema: {allOf: [{$ref: '#/components/schemas/Success'}, {properties: {data: {$ref: '#/components/schemas/InvocationMeteringEvidence'}}}]}
+              examples:
+                usage:
+                  value: {code: 0, message: success, data: {tenant_ref: tenant_01, environment_ref: env_01, binding: *binding, invocation_id: inv_01, dispatch_id: dispatch_01, request_digest: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', kind: FINAL_USAGE, receipt_ref: receipt_01, provider_ref: provider_01, provider_receipt_ref: provider_receipt_01, resource_ref: resource_01, resource_version: v1, occurred_at: '2026-12-20T04:02:00Z', usage: {input_tokens: 60000, output_tokens: 10000, cached_input_tokens: 10000}}}
+                pending:
+                  value: {code: 0, message: success, data: {tenant_ref: tenant_01, environment_ref: env_01, binding: *binding, invocation_id: inv_02, dispatch_id: dispatch_02, request_digest: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', kind: UNKNOWN}}
+        '400': *bad
+        '401': *auth
+        '403': *denied
+        '404': *missing
+        '409': *conflict
+        '500': *fault
+        '503': *unavailable
+        '504': *timeout
+components:
+  securitySchemes:
+    peer: {type: mutualTLS}
+    basisRead: &bearer {type: http, scheme: bearer, description: 短期宿主凭据，按操作独立校验动作、受众和对象；名称不代表正式授权。}
+    bindingRead: *bearer
+    prepare: *bearer
+    preparationRead: *bearer
+    factsRead: *bearer
+    gateInitialize: *bearer
+    closureWrite: *bearer
+    closureRead: *bearer
+    admissionFinalize: *bearer
+    closureMemberRead: *bearer
+    meteringEvidenceRead: *bearer
+  parameters:
+    Task: {name: task_id, in: path, required: true, schema: {$ref: '#/components/schemas/Id'}}
+    Attempt: {name: attempt_id, in: path, required: true, schema: {$ref: '#/components/schemas/Id'}}
+    Claim: {name: claim_id, in: query, required: true, schema: {$ref: '#/components/schemas/Id'}}
+    Epoch: {name: epoch, in: query, required: true, schema: {$ref: '#/components/schemas/Epoch'}}
+    Preparation: {name: preparation_id, in: path, required: true, schema: {$ref: '#/components/schemas/Id'}}
+    Request: {name: X-Request-ID, in: header, required: false, schema: {$ref: '#/components/schemas/Id'}}
+    Trace: {name: traceparent, in: header, required: false, schema: {type: string}, description: 仅接续可信上游的合法追踪；不是权限或幂等依据。}
+    TraceState: {name: tracestate, in: header, required: false, schema: {type: string}, description: 仅与可信 traceparent 一起使用。}
+  responses:
+    Bad:
+      description: 请求格式、必填项或参数错误。
+      headers: *headers
+      content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Error'}, {properties: {code: {enum: [400001, 400002, 400003]}}}]}}}
+    Auth:
+      description: 凭据无效或过期。
+      headers: {X-Request-ID: {required: true, schema: {$ref: '#/components/schemas/Id'}}, Cache-Control: {required: true, schema: {const: no-store}}, WWW-Authenticate: {required: true, schema: {const: Bearer}}}
+      content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Error'}, {properties: {code: {enum: [401001, 401002]}}}]}}}
+    Denied:
+      description: 动作或范围拒绝。
+      headers: *headers
+      content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Error'}, {properties: {code: {const: 403001}}}]}}}
+    Missing:
+      description: 对象不存在或不可见，不证明操作未提交。
+      headers: *headers
+      content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Error'}, {properties: {code: {const: 404001}}}]}}}
+    Conflict:
+      description: 绑定、版本、状态或唯一性冲突 409001。
+      headers: *headers
+      content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Error'}, {properties: {code: {const: 409001}}}]}}}
+    WriteConflict:
+      description: 绑定、版本或唯一性冲突 409001；同键异参 409002。
+      headers: *headers
+      content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Error'}, {properties: {code: {enum: [409001, 409002]}}}]}}}
+    Fault:
+      description: 内部异常，写结果未确认须查证。
+      headers: *headers
+      content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Error'}, {properties: {code: {const: 500001}}}]}}}
+    Unavailable:
+      description: 存储、授权、必要依赖或容量不可用；不得返回空事实。
+      headers: *headers
+      content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Error'}, {properties: {code: {enum: [503001, 503002, 503003, 503004]}}}]}}}
+    Timeout:
+      description: 上游超时，不推断未提交。
+      headers: *headers
+      content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Error'}, {properties: {code: {const: 504001}}}]}}}
+  schemas:
+    Id: {type: string, pattern: '^[A-Za-z0-9_.:-]{1,128}$', not: {enum: ['.', '..']}}
+    Epoch: {type: integer, minimum: 1, maximum: 9007199254740991}
+    Success: {type: object, additionalProperties: false, required: [code, message, data], properties: {code: {const: 0}, message: {const: success}, data: {type: object}}}
+    Error: {type: object, additionalProperties: false, required: [code, message, data], properties: {code: {type: integer}, message: {type: string, minLength: 1}, data: {type: 'null'}}}
+    Binding:
+      type: object
+      additionalProperties: false
+      required: [task_id, attempt_id, claim_id, epoch]
+      properties: {task_id: &id {$ref: '#/components/schemas/Id'}, attempt_id: *id, claim_id: *id, epoch: {$ref: '#/components/schemas/Epoch'}}
+    PreparationInput:
+      type: object
+      additionalProperties: false
+      required: [root_task_id, basis_ref, basis_version]
+      properties: {root_task_id: *id, basis_ref: *id, basis_version: *id}
+    Basis:
+      type: object
+      additionalProperties: false
+      required: [root_task_id, basis_ref, basis_version, applicability]
+      properties:
+        root_task_id: *id
+        basis_ref: *id
+        basis_version: *id
+        applicability: {enum: [APPLICABLE, NOT_APPLICABLE]}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        limit: {type: string, pattern: '^(0|[1-9][0-9]*)(\.[0-9]+)?$'}
+      oneOf:
+        - {properties: {applicability: {const: APPLICABLE}}, required: [currency, limit]}
+        - {properties: {applicability: {const: NOT_APPLICABLE}}, not: {anyOf: [{required: [currency]}, {required: [limit]}]}}
+    RootBinding:
+      type: object
+      additionalProperties: false
+      required: [binding, basis]
+      properties: {binding: {$ref: '#/components/schemas/Binding'}, basis: {$ref: '#/components/schemas/Basis'}}
+    Prepared:
+      type: object
+      additionalProperties: false
+      required: [preparation_id, basis, account_id, config_revision, status]
+      properties:
+        preparation_id: *id
+        basis: {allOf: [{$ref: '#/components/schemas/Basis'}, {properties: {applicability: {const: APPLICABLE}}}]}
+        account_id: *id
+        config_revision: *id
+        status: {const: READY}
+    OpenInvocationGate:
+      type: object
+      additionalProperties: false
+      required: [binding, gate_ref, state]
+      properties: {binding: {$ref: '#/components/schemas/Binding'}, gate_ref: *id, state: {const: OPEN}}
+    NeverOpenedInvocationGate:
+      type: object
+      additionalProperties: false
+      required: [binding, closure_ref, state]
+      properties: {binding: {$ref: '#/components/schemas/Binding'}, closure_ref: *id, state: {const: NEVER_OPENED}}
+    ClosingInvocations:
+      type: object
+      additionalProperties: false
+      required: [binding, gate_ref, closure_ref, state]
+      properties: {binding: {$ref: '#/components/schemas/Binding'}, gate_ref: *id, closure_ref: *id, state: {const: CLOSING}}
+    ClosedInvocations:
+      type: object
+      additionalProperties: false
+      required: [binding, gate_ref, closure_ref, state, items]
+      properties:
+        binding: {$ref: '#/components/schemas/Binding'}
+        gate_ref: *id
+        closure_ref: *id
+        state: {const: CLOSED}
+        items: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/ClosureMember'}}
+      x-business-invariants: [逐调用 ID 和派发 ID 分别唯一；ADMITTED 与计量事实严格一一对应；NO_ADMISSION 不得存在计量事实。]
+    ClosureMember:
+      type: object
+      additionalProperties: false
+      required: [invocation_id, dispatch_id, disposition]
+      properties:
+        invocation_id: *id
+        dispatch_id: *id
+        disposition: {enum: [ADMITTED, NO_ADMISSION]}
+        reservation_id: *id
+      oneOf:
+        - {properties: {disposition: {const: ADMITTED}}, required: [reservation_id]}
+        - {properties: {disposition: {const: NO_ADMISSION}}, not: {required: [reservation_id]}}
+    AdmissionFinalizationInput:
+      type: object
+      additionalProperties: false
+      required: [binding, gate_ref, closure_ref, dispatch_id, request_digest]
+      properties: &finalizationBinding
+        binding: {$ref: '#/components/schemas/Binding'}
+        gate_ref: *id
+        closure_ref: *id
+        dispatch_id: *id
+        request_digest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+    ClosedAdmissionMember:
+      type: object
+      additionalProperties: false
+      required: [binding, gate_ref, closure_ref, invocation_id, dispatch_id, request_digest, closure_state, admission_may_have_started]
+      properties:
+        <<: *finalizationBinding
+        invocation_id: *id
+        closure_state: {enum: [CLOSING, CLOSED]}
+        admission_may_have_started: {const: true}
+    AdmissionFinalization:
+      type: object
+      additionalProperties: false
+      required: [binding, gate_ref, closure_ref, dispatch_id, request_digest, invocation_id, decision_ref, disposition]
+      properties:
+        <<: *finalizationBinding
+        invocation_id: *id
+        decision_ref: *id
+        disposition: {enum: [ADMITTED, NO_ADMISSION]}
+        reservation_id: *id
+      oneOf:
+        - {properties: {disposition: {const: ADMITTED}}, required: [reservation_id]}
+        - {properties: {disposition: {const: NO_ADMISSION}}, not: {required: [reservation_id]}}
+    InvocationMeteringEvidence:
+      type: object
+      additionalProperties: false
+      required: [tenant_ref, environment_ref, binding, invocation_id, dispatch_id, request_digest, kind]
+      properties:
+        tenant_ref: *id
+        environment_ref: *id
+        binding: {$ref: '#/components/schemas/Binding'}
+        invocation_id: *id
+        dispatch_id: *id
+        request_digest: {type: string, pattern: '^sha256:[a-f0-9]{64}$'}
+        kind: {enum: [FINAL_USAGE, NOT_SENT_FENCE, FINAL_NO_CHARGE, UNKNOWN]}
+        receipt_ref: *id
+        evidence_ref: *id
+        fence_ref: *id
+        provider_ref: *id
+        provider_receipt_ref: *id
+        resource_ref: *id
+        resource_version: *id
+        occurred_at: {type: string, format: date-time}
+        usage:
+          type: object
+          additionalProperties: false
+          required: [input_tokens, output_tokens]
+          properties:
+            input_tokens: {type: integer, minimum: 0}
+            output_tokens: {type: integer, minimum: 0}
+            cached_input_tokens: {type: integer, minimum: 0}
+            reasoning_tokens: {type: integer, minimum: 0}
+      oneOf:
+        - properties: {kind: {const: FINAL_USAGE}, evidence_ref: false, fence_ref: false}
+          required: [receipt_ref, provider_ref, provider_receipt_ref, resource_ref, resource_version, occurred_at, usage]
+        - properties: {kind: {const: NOT_SENT_FENCE}, receipt_ref: false, provider_ref: false, provider_receipt_ref: false, resource_ref: false, resource_version: false, occurred_at: false, usage: false}
+          required: [evidence_ref, fence_ref]
+        - properties: {kind: {const: FINAL_NO_CHARGE}, receipt_ref: false, fence_ref: false, usage: false}
+          required: [evidence_ref, provider_ref, provider_receipt_ref, resource_ref, resource_version, occurred_at]
+        - properties: {kind: {const: UNKNOWN}, receipt_ref: false, evidence_ref: false, fence_ref: false, provider_ref: false, provider_receipt_ref: false, resource_ref: false, resource_version: false, occurred_at: false, usage: false}
+      x-business-invariants:
+        - 同原调用、派发、摘要、原四元组、实际供应商及锁版资源关联；引用不可变，按原宿主权威验证。
+        - 缓存 Token 不超过输入，推理 Token 为输出子集时不超过输出；必须包含锁价所需全部分项，缺失不填零。
+        - FINAL_USAGE 可信零也走结算；FINAL_NO_CHARGE 不得冒充最终用量。证据冲突隔离，不覆盖终态。
+    AttemptFacts:
+      type: object
+      additionalProperties: false
+      required: [binding, as_of, items]
+      properties:
+        binding: {$ref: '#/components/schemas/Binding'}
+        as_of: {type: string, format: date-time, pattern: 'Z$'}
+        items: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/Fact'}}
+      x-business-invariants:
+        - 按 invocation_id 和 dispatch_id 各自唯一，仅与执行权威封闭集合中的 ADMITTED 成员按三标识完全相符；不以空列表推断无调用。
+        - 未决、冲突、缺项、错绑或集合不完整均不能接纳成功。释放不能替代必要结算。
+    Fact:
+      type: object
+      additionalProperties: false
+      required: [invocation_id, dispatch_id, reservation_id, state, evidence_conflict]
+      properties:
+        invocation_id: *id
+        dispatch_id: *id
+        reservation_id: *id
+        state: {enum: [RESERVED, RECONCILING, SETTLED, RELEASED]}
+        evidence_conflict: {type: boolean}
